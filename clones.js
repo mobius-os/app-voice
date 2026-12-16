@@ -151,8 +151,16 @@ export async function activeClonePointer() {
   return record?.id ? { id: record.id } : null
 }
 
+// A rejected recording must not look saved: its caller retires the
+// previous recording only after this write succeeds.
+async function saveRecord(path, value) {
+  const store = storage()
+  if (typeof store.durableWrite === 'function') return store.durableWrite(path, value)
+  return store.set(path, value)
+}
+
 export async function setActiveClone(id) {
-  await storage().set(ACTIVE_PATH, { id: String(id), at: Date.now() })
+  await saveRecord(ACTIVE_PATH, { id: String(id), at: Date.now() })
 }
 
 export async function clearActiveClone() {
@@ -184,7 +192,7 @@ export async function saveClone({ name, language, samples, sampleRate }) {
     pcm16Base64: encodePcm16(resampled),
     createdAt: Date.now(),
   }
-  await storage().set(clonePath(record.id), record)
+  await saveRecord(clonePath(record.id), record)
   return { id: record.id, name: record.name, language: record.language, createdAt: record.createdAt }
 }
 
