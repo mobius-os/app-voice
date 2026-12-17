@@ -30,6 +30,22 @@ export function localSpeechSupported() {
   return typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined'
 }
 
+export const PREVIEW_INTERRUPTED = 'The voice preview was interrupted. Play it again to retry.'
+
+/**
+ * What a preview whose synthesis failed with `error` should tell the listener,
+ * or '' to end quietly. Stop fulfills rather than failing, and the shell
+ * cancels the model stream when the app leaves the screen, so an abort only
+ * deserves a word while its preview is still the current one and on screen:
+ * then the shell withdrew the stream for its own reasons.
+ */
+export function previewFailureMessage(error, { current, visible }) {
+  if (error?.name !== 'AbortError' && error?.code !== 'aborted') {
+    return error?.message || 'The voice preview stopped.'
+  }
+  return current && visible ? PREVIEW_INTERRUPTED : ''
+}
+
 /**
  * Load a model into a frame-owned worker and generate speech for `text`.
  * Calls `onAudio(Float32Array)` per chunk. Returns a handle with `cancel()`.

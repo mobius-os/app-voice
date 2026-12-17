@@ -1,15 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { synthesizeLocally } from '../local-speech.js'
+import { PREVIEW_INTERRUPTED, previewFailureMessage, synthesizeLocally } from '../local-speech.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
+// How the capability runtime rejects a read the shell aborted.
+const hostAbort = message => Object.assign(new Error(message), { name: 'AbortError', code: 'aborted' })
 
 function fixture(t, post) {
   const events = {}
   const log = { workers: 0, terminated: 0, cancelled: 0 }
-  let abort
+  let finish
+  let fail
+  const abort = (message = 'Stopped') => fail(hostAbort(message))
   const stream = {
-    result: new Promise((_, reject) => { abort = () => reject(new DOMException('Stopped', 'AbortError')) }),
+    result: new Promise((resolve, reject) => { finish = resolve; fail = reject }),
     on(name, fn) { events[name] = fn },
     cancel() { log.cancelled++; abort() },
   }
@@ -38,7 +42,7 @@ function fixture(t, post) {
     t.after(() => handle.cancel())
     return handle
   }
-  return { start, log, events, abort }
+  return { start, log, events, abort, finish }
 }
 
 test('failed transfers reject promptly and release worker and stream', async t => {
@@ -50,13 +54,15 @@ test('failed transfers reject promptly and release worker and stream', async t =
   assert.deepEqual(log, { workers: 1, terminated: 1, cancelled: 1 })
 })
 
-test('an aborted upstream stream does not leave synthesis waiting for the stall timer', async t => {
+test('a host-aborted stream rejects promptly with the host reason intact', async t => {
   const { start, abort, log } = fixture(t)
   const handle = start()
-  const outcome = handle.result.catch(error => error.name)
+  const outcome = handle.result.catch(({ name, code, message }) => ({ name, code, message }))
   await tick()
-  abort()
-  assert.equal(await Promise.race([outcome, tick()]), 'AbortError')
+  abort('The app capability contract changed.')
+  assert.deepEqual(await Promise.race([outcome, tick()]), {
+    name: 'AbortError', code: 'aborted', message: 'The app capability contract changed.',
+  })
   assert.equal(log.terminated, 1)
 })
 
@@ -80,14 +86,32 @@ test('a synchronous stream setup failure leaves no timer or worker behind', asyn
 
 test('normal worker completion still succeeds when teardown cancels the stream', async t => {
   const messages = []
-  const { start, log, events } = fixture(t, message => messages.push(message.type))
+  const { start, log, events, finish } = fixture(t, message => messages.push(message.type))
   const handle = start()
   events.manifest({ assetBytes: 123 })
+  finish()
   await tick()
+  assert.deepEqual(messages, ['load-start', 'load-finish'])
   events.message({ type: 'load-complete' })
   await tick()
-  assert.deepEqual(messages, ['load-start', 'generate'])
+  assert.deepEqual(messages, ['load-start', 'load-finish', 'generate'])
   events.message({ type: 'generate-complete' })
   assert.deepEqual(await handle.result, { ok: true })
   assert.deepEqual(log, { workers: 1, terminated: 1, cancelled: 1 })
+})
+
+test('a host abort of the preview on screen tells the listener it was interrupted', () => {
+  const abort = hostAbort('The app capability contract changed.')
+  assert.equal(previewFailureMessage(abort, { current: true, visible: true }), PREVIEW_INTERRUPTED)
+})
+
+test('a preview ended by leaving the screen or by being replaced stays quiet', () => {
+  const abort = hostAbort('Speech-model operation stopped.')
+  assert.equal(previewFailureMessage(abort, { current: true, visible: false }), '')
+  assert.equal(previewFailureMessage(abort, { current: false, visible: true }), '')
+})
+
+test('other synthesis failures keep their own message', () => {
+  assert.equal(previewFailureMessage(new Error('transfer failed'), { current: false, visible: false }), 'transfer failed')
+  assert.equal(previewFailureMessage(undefined, { current: true, visible: true }), 'The voice preview stopped.')
 })
