@@ -30,6 +30,22 @@ export function localSpeechSupported() {
   return typeof Worker !== 'undefined' && typeof WebAssembly !== 'undefined'
 }
 
+export const PREVIEW_INTERRUPTED = 'The voice preview was interrupted. Play it again to retry.'
+
+/**
+ * What a preview whose synthesis failed with `error` should tell the listener,
+ * or '' to end quietly. Stop fulfills rather than failing, and the shell
+ * cancels the model stream when the app leaves the screen, so an abort only
+ * deserves a word while its preview is still the current one and on screen:
+ * then the shell withdrew the stream for its own reasons.
+ */
+export function previewFailureMessage(error, { current, visible }) {
+  if (error?.name !== 'AbortError' && error?.code !== 'aborted') {
+    return error?.message || 'The voice preview stopped.'
+  }
+  return current && visible ? PREVIEW_INTERRUPTED : ''
+}
+
 /**
  * Load a model into a frame-owned worker and generate speech for `text`.
  * Calls `onAudio(Float32Array)` per chunk. Returns a handle with `cancel()`.
@@ -44,11 +60,16 @@ export function synthesizeLocally({
   // worker has no base to resolve a relative one against.
   const workerUrl = new URL(WORKER_URL, globalThis.location.href).href
   const wasmUrl = new URL(WASM_URL, globalThis.location.href).href
+  // Open before starting the timer or worker: setup can throw synchronously.
+  // A clone streams the bare engine (by engineId) and brings its own recording;
+  // a built-in voice streams its model (by modelId) and uses the manifest's.
+  const session = engineId
+    ? capabilities().open(SPEECH_MODELS, { operation: 'read', engineId })
+    : capabilities().open(SPEECH_MODELS, { operation: 'read', modelId })
   let worker = null
   let settle
   let fail
   const result = new Promise((resolve, reject) => { settle = resolve; fail = reject })
-  let session = null
   let done = false
 
   let blobUrl = ''
@@ -136,17 +157,12 @@ export function synthesizeLocally({
   })()
   started.catch((error) => rejectWith(error instanceof Error ? error : speechError(String(error))))
 
-  // A clone streams the bare engine (by engineId) and brings its own recording;
-  // a built-in voice streams its model (by modelId) and uses the manifest's.
-  session = engineId
-    ? capabilities().open(SPEECH_MODELS, { operation: 'read', engineId })
-    : capabilities().open(SPEECH_MODELS, { operation: 'read', modelId })
   // The capability starts streaming as soon as it is opened, so every message
   // to the worker is sequenced behind the fetch that creates it.
   let pump = started
   const send = (message, transfer = []) => {
     pump = pump.then(() => { if (!done && worker) worker.postMessage(message, transfer) })
-    pump.catch(() => {})
+    pump.catch(rejectWith)
   }
   session.on('manifest', (value) => {
     send({
@@ -176,7 +192,6 @@ export function synthesizeLocally({
   session.result
     .then(() => send({ type: 'load-finish' }))
     .catch((error) => {
-      if (error?.name === 'AbortError') return
       rejectWith(error instanceof Error ? error : speechError(String(error)))
     })
 
