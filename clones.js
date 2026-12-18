@@ -10,6 +10,7 @@
 
 const CLONES_PREFIX = 'clones/'
 const ACTIVE_PATH = 'clones/active.json'
+const CLONE_READ_BATCH = 4
 const CLONE_SAMPLE_RATE = 24_000
 const MAX_CLONE_SECONDS = 8
 const MIN_CLONE_SECONDS = 3
@@ -125,24 +126,51 @@ function storage() {
   return store
 }
 
+// A cached get() answers at once and downloads the full recording in the
+// background, so batching get() calls does not bound the downloads.
+// getWithVersion() waits for the download online and answers from the cache
+// offline. It also writes the server copy into the cache, so it is used only
+// when no local write is queued; otherwise get() keeps the queued copy.
+async function readCloneRecord(path, awaitDownload) {
+  const store = storage()
+  if (awaitDownload) {
+    try {
+      return (await store.getWithVersion(path, 'json')).value
+    } catch {
+      // A failed request keeps the cached copy, as get() does.
+    }
+  }
+  return store.get(path).catch(() => null)
+}
+
+async function cloneMetadata(entry, awaitDownload) {
+  const path = typeof entry === 'string' ? entry : entry?.path
+  if (!path || !path.endsWith('.json') || path === ACTIVE_PATH) return null
+  const record = await readCloneRecord(path, awaitDownload)
+  if (!record?.id || !record.language) return null
+  return {
+    id: record.id,
+    name: record.name || 'My voice',
+    language: record.language,
+    createdAt: record.createdAt || 0,
+  }
+}
+
 /** The saved clones as light metadata records (no audio), newest first. */
 export async function listClones() {
-  const entries = await storage().list(CLONES_PREFIX).catch(() => [])
-  const records = await Promise.all((entries || []).map(async (entry) => {
-    const path = typeof entry === 'string' ? entry : entry?.path
-    if (!path || !path.endsWith('.json') || path === ACTIVE_PATH) return null
-    const record = await storage().get(path).catch(() => null)
-    // The active-voice pointer lives beside the clones but is not one; a real
-    // clone always carries its language. Skip anything without one.
-    if (!record || !record.id || !record.language) return null
-    return {
-      id: record.id,
-      name: record.name || 'My voice',
-      language: record.language,
-      createdAt: record.createdAt || 0,
-    }
-  }))
-  return records.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt)
+  const store = storage()
+  const entries = await store.list(CLONES_PREFIX).catch(() => [])
+  const awaitDownload = typeof store.getWithVersion === 'function'
+    && typeof store.pendingCount === 'function'
+    && await store.pendingCount().catch(() => 1) === 0
+  const records = []
+  // Each read also downloads the recording. Keep only a few in flight at a time.
+  for (let i = 0; i < (entries?.length || 0); i += CLONE_READ_BATCH) {
+    const batch = entries.slice(i, i + CLONE_READ_BATCH)
+    const metadata = await Promise.all(batch.map(entry => cloneMetadata(entry, awaitDownload)))
+    records.push(...metadata.filter(Boolean))
+  }
+  return records.sort((a, b) => b.createdAt - a.createdAt)
 }
 
 /** Which clone is the active reading voice on this instance, or null. */
