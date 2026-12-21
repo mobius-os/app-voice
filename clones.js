@@ -17,6 +17,8 @@ const MIN_SOURCE_SAMPLE_RATE = 8_000
 const MAX_SOURCE_SAMPLE_RATE = 384_000
 const MIN_CLONE_SIGNAL_RMS = 0.001
 const MIN_CLONE_SIGNAL_RANGE = 0.005
+const LEAD_IN_SECONDS = 0.15
+const LEVEL_FRAME = CLONE_SAMPLE_RATE / 50
 
 const LANGUAGE_ENGINE = Object.freeze({
   English: 'pocket-tts-xn-q8-english',
@@ -119,6 +121,46 @@ function assertUsableCloneSignal(samples) {
   if (Math.sqrt(variance / samples.length) < MIN_CLONE_SIGNAL_RMS) throw silentCloneError()
 }
 
+function frameLevels(samples) {
+  const frames = Math.floor(samples.length / LEVEL_FRAME)
+  const levels = new Float64Array(frames)
+  for (let index = 0; index < frames; index += 1) {
+    let energy = 0
+    for (let offset = index * LEVEL_FRAME; offset < (index + 1) * LEVEL_FRAME; offset += 1) {
+      energy += samples[offset] * samples[offset]
+    }
+    levels[index] = 20 * Math.log10(Math.sqrt(energy / LEVEL_FRAME) + 1e-12)
+  }
+  return levels
+}
+
+function percentile(sorted, fraction) {
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))]
+}
+
+// The voice's typical level (90th percentile of 20 ms frames) and the room's
+// (10th percentile, ignoring exact digital silence before the mic opens).
+function speechAndRoomLevels(samples) {
+  const audible = Array.from(frameLevels(samples)).filter((level) => level > -120).sort((a, b) => a - b)
+  if (!audible.length) return null
+  return { speech: percentile(audible, 0.9), room: percentile(audible, 0.1) }
+}
+
+// Drop the dead air before the first word. The 8-second take starts when the
+// mic opens, not when you start speaking; that lead-in is only room sound,
+// which the clone would otherwise learn as part of the voice.
+function trimLeadIn(samples) {
+  const levels = speechAndRoomLevels(samples)
+  if (!levels) return samples
+  const onsetLevel = levels.speech - 20
+  const frames = frameLevels(samples)
+  const onset = frames.findIndex((level) => level > onsetLevel)
+  if (onset <= 0) return samples
+  const start = Math.max(0, onset * LEVEL_FRAME - Math.round(LEAD_IN_SECONDS * CLONE_SAMPLE_RATE))
+  const trimmed = samples.subarray(start)
+  return trimmed.length >= CLONE_SAMPLE_RATE * MIN_CLONE_SECONDS ? trimmed : samples
+}
+
 function storage() {
   const store = globalThis.mobius?.storage
   if (!store) throw new Error('Voice storage is unavailable in this version of Möbius.')
@@ -177,7 +219,7 @@ export async function saveClone({ name, language, samples, sampleRate }) {
     throw new Error('That recording could not be saved.')
   }
   const bounded = samples.subarray(0, Math.round(sampleRate * MAX_CLONE_SECONDS))
-  const resampled = await resampleMono(bounded, sampleRate)
+  const resampled = trimLeadIn(await resampleMono(bounded, sampleRate))
   if (resampled.length < CLONE_SAMPLE_RATE * MIN_CLONE_SECONDS) {
     const error = new Error(`Record at least ${MIN_CLONE_SECONDS} seconds of clear speech.`)
     error.code = 'too_short'
@@ -211,7 +253,7 @@ export async function loadCloneSamples(id) {
     throw new Error('That cloned voice could not be loaded.')
   }
   assertUsableCloneSignal(samples)
-  return samples
+  return Float32Array.from(trimLeadIn(samples))
 }
 
 export async function removeClone(id) {

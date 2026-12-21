@@ -61,3 +61,16 @@ test('a queued recording keeps its identity and active selection still supports 
   await setActiveClone(saved.id)
   assert.deepEqual(selected, ['clones/active.json', saved.id])
 })
+
+test('removes long initial silence without shortening a valid recording below the minimum', async t => {
+  let saved
+  installStorage(t, {
+    async durableWrite(path, value) { saved = value; return { synced: true } },
+  })
+  const samples = Float32Array.from({ length: 24000 * 4 }, (_, i) =>
+    i < 24000 ? 0 : (i % 2 ? 0.1 : -0.1))
+  await saveClone({ language: 'English', sampleRate: 24000, samples })
+  const bytes = Buffer.from(saved.pcm16Base64, 'base64')
+  assert.ok(bytes.length < samples.length * 2)
+  assert.ok(bytes.length >= 24000 * 3 * 2)
+})
