@@ -138,22 +138,14 @@ function percentile(sorted, fraction) {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))]
 }
 
-// The voice's typical level (90th percentile of 20 ms frames) and the room's
-// (10th percentile, ignoring exact digital silence before the mic opens).
-function speechAndRoomLevels(samples) {
-  const audible = Array.from(frameLevels(samples)).filter((level) => level > -120).sort((a, b) => a - b)
-  if (!audible.length) return null
-  return { speech: percentile(audible, 0.9), room: percentile(audible, 0.1) }
-}
-
 // Drop the dead air before the first word. The 8-second take starts when the
 // mic opens, not when you start speaking; that lead-in is only room sound,
 // which the clone would otherwise learn as part of the voice.
 function trimLeadIn(samples) {
-  const levels = speechAndRoomLevels(samples)
-  if (!levels) return samples
-  const onsetLevel = levels.speech - 20
   const frames = frameLevels(samples)
+  const audible = Array.from(frames).filter((level) => level > -120).sort((a, b) => a - b)
+  if (!audible.length) return samples
+  const onsetLevel = percentile(audible, 0.9) - 20
   const onset = frames.findIndex((level) => level > onsetLevel)
   if (onset <= 0) return samples
   const start = Math.max(0, onset * LEVEL_FRAME - Math.round(LEAD_IN_SECONDS * CLONE_SAMPLE_RATE))
@@ -219,13 +211,14 @@ export async function saveClone({ name, language, samples, sampleRate }) {
     throw new Error('That recording could not be saved.')
   }
   const bounded = samples.subarray(0, Math.round(sampleRate * MAX_CLONE_SECONDS))
-  const resampled = trimLeadIn(await resampleMono(bounded, sampleRate))
-  if (resampled.length < CLONE_SAMPLE_RATE * MIN_CLONE_SECONDS) {
+  const raw = await resampleMono(bounded, sampleRate)
+  if (raw.length < CLONE_SAMPLE_RATE * MIN_CLONE_SECONDS) {
     const error = new Error(`Record at least ${MIN_CLONE_SECONDS} seconds of clear speech.`)
     error.code = 'too_short'
     throw error
   }
-  assertUsableCloneSignal(resampled)
+  assertUsableCloneSignal(raw)
+  const resampled = trimLeadIn(raw)
   const record = {
     id: randomId(),
     name: String(name || '').trim().slice(0, 40) || 'My voice',
