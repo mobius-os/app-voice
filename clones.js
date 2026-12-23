@@ -10,6 +10,7 @@
 
 const CLONES_PREFIX = 'clones/'
 const ACTIVE_PATH = 'clones/active.json'
+const MAX_CLONE_READS = 4
 const CLONE_SAMPLE_RATE = 24_000
 const MAX_CLONE_SECONDS = 8
 const MIN_CLONE_SECONDS = 3
@@ -159,24 +160,49 @@ function storage() {
   return store
 }
 
-/** The saved clones as light metadata records (no audio), newest first. */
-export async function listClones() {
+async function cloneMetadata(entry) {
+  const path = typeof entry === 'string' ? entry : entry?.path
+  if (!path || !path.endsWith('.json') || path === ACTIVE_PATH) return null
+  const record = await storage().get(path).catch(() => null)
+  if (!record?.id || !record.language) return null
+  return {
+    id: record.id,
+    name: record.name || 'My voice',
+    language: record.language,
+    createdAt: record.createdAt || 0,
+  }
+}
+
+/** `clones` with `clone` added or updated, newest first. */
+export function withClone(clones, clone) {
+  return [...clones.filter((item) => item.id !== clone.id), clone]
+    .sort((a, b) => b.createdAt - a.createdAt)
+}
+
+/**
+ * The saved clones as light metadata records (no audio), newest first.
+ * `onClone` receives each record as soon as it is read, so one slow recording
+ * does not hold back the others.
+ *
+ * Reading a recording this device has not cached downloads all of it, so only a
+ * few reads run at once. A cached one is answered immediately and refreshed by
+ * the storage runtime in the background, outside this limit. get() also applies
+ * queued writes and deletes; getWithVersion() deliberately does not.
+ */
+export async function listClones(onClone = () => {}) {
   const entries = await storage().list(CLONES_PREFIX).catch(() => [])
-  const records = await Promise.all((entries || []).map(async (entry) => {
-    const path = typeof entry === 'string' ? entry : entry?.path
-    if (!path || !path.endsWith('.json') || path === ACTIVE_PATH) return null
-    const record = await storage().get(path).catch(() => null)
-    // The active-voice pointer lives beside the clones but is not one; a real
-    // clone always carries its language. Skip anything without one.
-    if (!record || !record.id || !record.language) return null
-    return {
-      id: record.id,
-      name: record.name || 'My voice',
-      language: record.language,
-      createdAt: record.createdAt || 0,
+  const unread = (entries || []).values()
+  let clones = []
+  async function readUntilDone() {
+    for (const entry of unread) {
+      const clone = await cloneMetadata(entry)
+      if (!clone) continue
+      clones = withClone(clones, clone)
+      onClone(clone)
     }
-  }))
-  return records.filter(Boolean).sort((a, b) => b.createdAt - a.createdAt)
+  }
+  await Promise.all(Array.from({ length: MAX_CLONE_READS }, readUntilDone))
+  return clones
 }
 
 /** Which clone is the active reading voice on this instance, or null. */

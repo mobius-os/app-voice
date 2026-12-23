@@ -3,7 +3,7 @@ import { Check, Download, Play, Stop, TextToSpeech, Trash } from '@openai/apps-s
 import { VOICE_ICON_DATA_URL } from './icon-data.js'
 import { PREVIEW_INTERRUPTED, previewFailureMessage, synthesizeLocally } from './local-speech.js'
 import {
-  listClones, saveClone, loadCloneSamples, removeClone, engineIdForLanguage,
+  listClones, withClone, saveClone, loadCloneSamples, removeClone, engineIdForLanguage,
   activeClonePointer, setActiveClone, clearActiveClone,
 } from './clones.js'
 
@@ -271,6 +271,7 @@ export default function VoiceApp({ appId }) {
   const [recordingMs, setRecordingMs] = useState(0)
   const [confirmCloneDelete, setConfirmCloneDelete] = useState(false)
   const [serverClones, setServerClones] = useState([])
+  const [clonesLoaded, setClonesLoaded] = useState(false)
   const [activeCloneId, setActiveCloneId] = useState('')
   const speechSessionRef = useRef(null)
   const sampleAudioRef = useRef(null)
@@ -278,6 +279,7 @@ export default function VoiceApp({ appId }) {
   const audioContextRef = useRef(null)
   const sourcesRef = useRef(new Set())
   const nextAtRef = useRef(0)
+  const cloneListingRef = useRef(0)
 
   const refresh = useCallback(async () => {
     try {
@@ -289,18 +291,28 @@ export default function VoiceApp({ appId }) {
     } finally { setLoading(false) }
   }, [])
 
+  // Shows each saved voice as it is read. Only the newest listing may change the
+  // screen: an older one can still hold a recording deleted since it started.
   const reloadClones = useCallback(async () => {
+    const listing = ++cloneListingRef.current
+    const isNewest = () => cloneListingRef.current === listing
+    let clones = []
     try {
-      const [items, active] = await Promise.all([
-        listClones(),
-        activeClonePointer().catch(() => null),
-      ])
-      setServerClones(items)
-      setActiveCloneId(active?.id || '')
+      // Read the selection before showing any voice: once one is on screen it
+      // can be selected, and this older value must not replace that choice.
+      const active = await activeClonePointer()
+      if (isNewest()) setActiveCloneId(active?.id || '')
+      clones = await listClones((clone) => {
+        if (isNewest()) setServerClones((current) => withClone(current, clone))
+      })
     } catch {
-      setServerClones([])
-      setActiveCloneId('')
+      // This version of Möbius has no app storage, so there are no saved voices.
     }
+    if (isNewest()) {
+      setServerClones(clones)
+      setClonesLoaded(true)
+    }
+    return clones
   }, [])
 
   useEffect(() => { refresh() }, [refresh])
@@ -659,7 +671,9 @@ export default function VoiceApp({ appId }) {
         setActiveCloneId('')
       }
       await removeClone(record.id)
-      await Promise.all([reloadClones(), refresh()])
+      setServerClones((current) => current.filter((item) => item.id !== record.id))
+      reloadClones()
+      await refresh()
       setConfirmCloneDelete(false)
     } catch (caught) {
       setError(caught?.message || 'The recording could not be removed.')
@@ -690,20 +704,23 @@ export default function VoiceApp({ appId }) {
       setRecordingPending(false)
       setRecording(true)
       const result = await session.result
-      // One clone per language: the new recording replaces the old one, and it
-      // is saved to this instance so every device sees it.
-      const previous = serverClones.filter((item) => item.language === language)
       const saved = await saveClone({
         name: 'My voice',
         language,
         samples: result.samples,
         sampleRate: result.sampleRate,
       })
-      await Promise.all(previous.map((item) => removeClone(item.id).catch(() => {})))
-      await reloadClones()
+      // One clone per language: the new recording replaces the old one. List
+      // again rather than trust the screen, which may be missing a recording
+      // that could not be read earlier or was made on another device.
+      const listing = reloadClones()
       // Recording a voice makes it the one you'll be read in.
       await selectClone(saved)
       setCloneOpen(false)
+      const replaced = (await listing)
+        .filter((item) => item.language === language && item.id !== saved.id)
+      await Promise.all(replaced.map((item) => removeClone(item.id).catch(() => {})))
+      setServerClones((current) => current.filter((item) => !replaced.some(({ id }) => id === item.id)))
     } catch (caught) {
       if (caught?.name !== 'AbortError') setError(caught?.message || 'Your voice could not be cloned.')
     } finally {
@@ -723,6 +740,7 @@ export default function VoiceApp({ appId }) {
   const languageModels = catalog.models.filter((model) => model.language === language)
   const visibleModels = languageModels.filter((model) => !model.cloned)
   const clonedRecord = serverClones.find((item) => item.language === language) || null
+  const checkingForClone = !clonedRecord && !clonesLoaded
   const cloneIsActive = Boolean(clonedRecord) && clonedRecord.id === activeCloneId
   const recordingInFlight = recording || recordingPending
   const downloadedCount = catalog.models.filter((model) => model.profileState === 'ready').length
@@ -878,14 +896,14 @@ export default function VoiceApp({ appId }) {
                         type="button"
                         className="vc-voice-choice"
                         onClick={() => clonedRecord ? (cloneIsActive ? undefined : selectClone(clonedRecord)) : setCloneOpen(true)}
-                        disabled={recordingInFlight || Boolean(busy) || !engineReady || cloneIsActive}
-                        aria-label={clonedRecord ? `Use ${clonedRecord.name} as your voice` : `Set up a cloned ${language} voice`}
+                        disabled={recordingInFlight || Boolean(busy) || !engineReady || cloneIsActive || checkingForClone}
+                        aria-label={checkingForClone ? `Checking for a saved ${language} voice` : clonedRecord ? `Use ${clonedRecord.name} as your voice` : `Set up a cloned ${language} voice`}
                       >
                         <span>
                           <span className="vc-voice-name">{clonedRecord ? clonedRecord.name : 'Clone Voice'}</span>
-                          <span className="vc-voice-meta"><PreviewStage stage={speaking === clonedRecord?.id && previewStage} idle={!engineReady ? 'Download the language first' : clonedRecord ? (cloneIsActive ? 'Your voice · read everywhere' : 'Saved on your instance') : 'Record your own voice'} /></span>
+                          <span className="vc-voice-meta"><PreviewStage stage={speaking === clonedRecord?.id && previewStage} idle={!engineReady ? 'Download the language first' : checkingForClone ? 'Checking for a saved voice…' : clonedRecord ? (cloneIsActive ? 'Your voice · read everywhere' : 'Saved on your instance') : 'Record your own voice'} /></span>
                         </span>
-                        <span className="vc-voice-action">{cloneIsActive ? 'Selected' : clonedRecord ? 'Select' : 'Set up'}</span>
+                        <span className="vc-voice-action">{cloneIsActive ? 'Selected' : clonedRecord ? 'Select' : checkingForClone ? 'Checking…' : 'Set up'}</span>
                       </button>
                       <span className="vc-voice-controls">
                         {clonedRecord && <button
@@ -907,7 +925,7 @@ export default function VoiceApp({ appId }) {
                         <button
                           type="button"
                           className="vc-sample-btn"
-                          disabled={recordingInFlight || Boolean(busy) || !engineReady}
+                          disabled={recordingInFlight || Boolean(busy) || !engineReady || checkingForClone}
                           onClick={() => setCloneOpen((current) => !current)}
                           aria-label={cloneOpen ? 'Close clone setup' : clonedRecord ? 'Re-clone voice' : 'Set up cloned voice'}
                           title={clonedRecord ? 'Re-clone' : 'Set up'}
@@ -937,7 +955,7 @@ export default function VoiceApp({ appId }) {
                         <p>{clonePrompt}</p>
                       </div>
                       <div className="vc-actions">
-                        <button className={`vc-btn ${recording ? 'vc-btn-secondary' : 'vc-btn-primary'}`} type="button" onClick={recording ? finishRecording : startRecording} disabled={recordingPending}>
+                        <button className={`vc-btn ${recording ? 'vc-btn-secondary' : 'vc-btn-primary'}`} type="button" onClick={recording ? finishRecording : startRecording} disabled={recordingPending || (checkingForClone && !recording)}>
                           {recording ? <><Stop /> Finish</> : recordingPending ? <><TextToSpeech /> Waiting for permission…</> : <><TextToSpeech /> {clonedRecord ? 'Re-clone' : 'Record'}</>}
                         </button>
                       </div>
