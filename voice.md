@@ -30,11 +30,11 @@ Use this carrier after the visible answer:
 </section>
 ```
 
-Write the carrier exactly like this: at the start of a line, after a blank line, with no blank line inside it, and never in a code fence. A malformed carrier is invisible, so the partner gets no **Listen** control and no error.
+Write the carrier exactly like this: at the start of a line, after a blank line, with no blank line inside it, and never in a code fence. End the reply with it; text on the line after `</section>` joins the hidden block, so both that text and the control disappear. A malformed carrier is invisible, so the partner gets no **Listen** control and no error.
 
-Use exact written-to-spoken hints only when pronunciation differs. Use multiple semantic segments with `pauseAfterMs` when the requested spoken answer genuinely needs structure. The shell removes the carrier from display and copy, and renders it with the active voice selected on this device.
+Use exact written-to-spoken hints only when pronunciation differs. Use multiple semantic segments with `pauseAfterMs` when the requested spoken answer genuinely needs structure. The shell removes the carrier from display and copy. It reads with the voice selected on the device when that voice speaks `locale`, and otherwise with another voice there that does.
 
-Ordinary replies never receive a speech action. Only emit this carrier when the partner asks the agent to speak, read, or provide something they can listen to. The response's Listen element owns playback, cancellation, and the active device voice. Do not generate an audio attachment or add a second TTS path unless the partner specifically asks for a file.
+Ordinary replies never receive a speech action. Only emit this carrier when the partner asks the agent to speak, read, or provide something they can listen to. The response's Listen element owns playback, cancellation, and the choice of voice. Do not generate an audio attachment or add a second TTS path unless the partner specifically asks for a file.
 
 ## Adding Voice to an app
 
