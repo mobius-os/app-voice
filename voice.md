@@ -10,9 +10,11 @@ description: Give an agent a voice in chat or any compatible Möbius app. Trigge
 When the partner explicitly asks for speech:
 
 1. Write the visible answer normally. Do not narrate tool calls, implementation logs, citations, or other visual chrome.
-2. Append one inert Speech Document v1 carrier with a concise spoken companion. It may summarize a detailed answer at a higher level; it must not add claims absent from the visible answer. Match the requested language and keep it comfortably listenable (normally under 1,200 characters).
-3. The valid carrier adds a compact **Listen** element to that response. Tell the partner to tap **Listen**; do not claim playback started automatically because browsers require a user gesture before local audio can play.
-4. If no voice is ready, direct the partner to Voice to download a language and select a voice. Do not substitute a remote or paid speech service without explicit approval.
+2. Append one inert Speech Document v1 carrier with a concise spoken companion. It may summarize a detailed answer at a higher level; it must not add claims absent from the visible answer. Match the requested language and keep it comfortably listenable (normally under 1,200 characters, never over 5,000).
+3. The valid carrier draws a compact **Listen** control in that response. Tell the partner to tap **Listen**; do not claim playback started automatically because browsers require a user gesture before local audio can play.
+4. Setup needs nothing from you. If the device has no voice yet, **Listen** opens a small picker in the chat: the partner hears samples, chooses a voice, and it downloads once (about 150 MB) and then reads the reply. You cannot see whether a voice is ready on their device, so do not claim it is or send them to Voice first. The Voice app is for changing or removing voices and cloning their own. Do not substitute a remote or paid speech service without explicit approval.
+
+Set `locale` to the language of the spoken text. Voices exist for English, German, Italian, Portuguese and Spanish; the reply is read by a voice in its language. For any other language, offer the spoken companion in one of those five and say why: an English voice reading French, for example, is hard to understand.
 
 Use this carrier after the visible answer:
 
@@ -27,6 +29,8 @@ Use this carrier after the visible answer:
   </script>
 </section>
 ```
+
+Write the carrier exactly like this: at the start of a line, after a blank line, with no blank line inside it, and never in a code fence. A malformed carrier is invisible, so the partner gets no **Listen** control and no error.
 
 Use exact written-to-spoken hints only when pronunciation differs. Use multiple semantic segments with `pauseAfterMs` when the requested spoken answer genuinely needs structure. The shell removes the carrier from display and copy, and renders it with the active voice selected on this device.
 
