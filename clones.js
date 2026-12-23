@@ -10,7 +10,7 @@
 
 const CLONES_PREFIX = 'clones/'
 const ACTIVE_PATH = 'clones/active.json'
-const CLONE_READ_BATCH = 4
+const MAX_CLONE_READS = 4
 const CLONE_SAMPLE_RATE = 24_000
 const MAX_CLONE_SECONDS = 8
 const MIN_CLONE_SECONDS = 3
@@ -160,27 +160,10 @@ function storage() {
   return store
 }
 
-// A cached get() answers at once and downloads the full recording in the
-// background, so batching get() calls does not bound the downloads.
-// getWithVersion() waits for the download online and answers from the cache
-// offline. It also writes the server copy into the cache, so it is used only
-// when no local write is queued; otherwise get() keeps the queued copy.
-async function readCloneRecord(path, awaitDownload) {
-  const store = storage()
-  if (awaitDownload) {
-    try {
-      return (await store.getWithVersion(path, 'json')).value
-    } catch {
-      // A failed request keeps the cached copy, as get() does.
-    }
-  }
-  return store.get(path).catch(() => null)
-}
-
-async function cloneMetadata(entry, awaitDownload) {
+async function cloneMetadata(entry) {
   const path = typeof entry === 'string' ? entry : entry?.path
   if (!path || !path.endsWith('.json') || path === ACTIVE_PATH) return null
-  const record = await readCloneRecord(path, awaitDownload)
+  const record = await storage().get(path).catch(() => null)
   if (!record?.id || !record.language) return null
   return {
     id: record.id,
@@ -190,21 +173,36 @@ async function cloneMetadata(entry, awaitDownload) {
   }
 }
 
-/** The saved clones as light metadata records (no audio), newest first. */
-export async function listClones() {
-  const store = storage()
-  const entries = await store.list(CLONES_PREFIX).catch(() => [])
-  const awaitDownload = typeof store.getWithVersion === 'function'
-    && typeof store.pendingCount === 'function'
-    && await store.pendingCount().catch(() => 1) === 0
-  const records = []
-  // Each read also downloads the recording. Keep only a few in flight at a time.
-  for (let i = 0; i < (entries?.length || 0); i += CLONE_READ_BATCH) {
-    const batch = entries.slice(i, i + CLONE_READ_BATCH)
-    const metadata = await Promise.all(batch.map(entry => cloneMetadata(entry, awaitDownload)))
-    records.push(...metadata.filter(Boolean))
+/** `clones` with `clone` added or updated, newest first. */
+export function withClone(clones, clone) {
+  return [...clones.filter((item) => item.id !== clone.id), clone]
+    .sort((a, b) => b.createdAt - a.createdAt)
+}
+
+/**
+ * The saved clones as light metadata records (no audio), newest first.
+ * `onClone` receives each record as soon as it is read, so one slow recording
+ * does not hold back the others.
+ *
+ * Reading a recording this device has not cached downloads all of it, so only a
+ * few reads run at once. A cached one is answered immediately and refreshed by
+ * the storage runtime in the background, outside this limit. get() also applies
+ * queued writes and deletes; getWithVersion() deliberately does not.
+ */
+export async function listClones(onClone = () => {}) {
+  const entries = await storage().list(CLONES_PREFIX).catch(() => [])
+  const unread = (entries || []).values()
+  let clones = []
+  async function readUntilDone() {
+    for (const entry of unread) {
+      const clone = await cloneMetadata(entry)
+      if (!clone) continue
+      clones = withClone(clones, clone)
+      onClone(clone)
+    }
   }
-  return records.sort((a, b) => b.createdAt - a.createdAt)
+  await Promise.all(Array.from({ length: MAX_CLONE_READS }, readUntilDone))
+  return clones
 }
 
 /** Which clone is the active reading voice on this instance, or null. */
