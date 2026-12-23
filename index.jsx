@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Download, Play, Stop, TextToSpeech, Trash } from '@openai/apps-sdk-ui/components/Icon'
 import { VOICE_ICON_DATA_URL } from './icon-data.js'
-import { synthesizeLocally } from './local-speech.js'
+import { PREVIEW_INTERRUPTED, previewFailureMessage, synthesizeLocally } from './local-speech.js'
 import {
   listClones, saveClone, loadCloneSamples, removeClone, engineIdForLanguage,
   activeClonePointer, setActiveClone, clearActiveClone,
@@ -365,6 +365,12 @@ export default function VoiceApp({ appId }) {
     recordingSessionRef.current?.cancel()
   }, [stopPreview])
 
+  // The shell's cancellation on hide can reach this frame just before the hide
+  // itself; leaving the screen still ends that preview quietly.
+  useEffect(() => globalThis.mobius?.onVisibilityChange?.((visible) => {
+    if (!visible) setError((current) => (current === PREVIEW_INTERRUPTED ? '' : current))
+  }), [])
+
   useEffect(() => {
     if (!recording) {
       setRecordingMs(0)
@@ -508,9 +514,11 @@ export default function VoiceApp({ appId }) {
       const remaining = Math.max(0, nextAtRef.current - context.currentTime) * 1000
       await new Promise((resolve) => setTimeout(resolve, remaining + 40))
     } catch (caught) {
-      if (caught?.name !== 'AbortError' && caught?.code !== 'aborted') {
-        setError(caught?.message || 'The voice preview stopped.')
-      }
+      const message = previewFailureMessage(caught, {
+        current: speechSessionRef.current === session,
+        visible: globalThis.mobius?.visible !== false,
+      })
+      if (message) setError(message)
     } finally {
       if (speechSessionRef.current === session) stopPreview()
     }
