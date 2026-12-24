@@ -70,5 +70,29 @@
     ],
     "esm_deps": []
   },
-  "homepage": "https://github.com/mobius-os/app-voice"
+  "homepage": "https://github.com/mobius-os/app-voice",
+  "store": {
+    "category": "everyday",
+    "tagline": "Give your agent an on-device voice.",
+    "description": "Give your agent a voice — on-device text-to-speech with model management and voice cloning saved to your instance.",
+    "keywords": [
+      "text to speech",
+      "tts",
+      "voice",
+      "read aloud",
+      "voice cloning",
+      "pocket tts",
+      "on-device speech",
+      "accessibility",
+      "clone"
+    ],
+    "hero": "static/store/voice-hero.webp",
+    "screenshots": [
+      {
+        "src": "static/store/voice-screen.webp",
+        "alt": "Standalone Voice app screen",
+        "label": "Choose and preview the voice that fits your agent."
+      }
+    ]
+  }
 }
