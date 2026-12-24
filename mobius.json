@@ -83,7 +83,8 @@
       "voice cloning",
       "pocket tts",
       "on-device speech",
-      "accessibility"
+      "accessibility",
+      "clone"
     ],
     "hero": "static/store/voice-hero.webp",
     "screenshots": [
