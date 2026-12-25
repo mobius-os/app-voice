@@ -1,7 +1,7 @@
 {
   "id": "voice",
   "name": "Voice",
-  "version": "1.12.9",
+  "version": "1.14.0",
   "description": "Give your agent a voice in chat or any compatible app.",
   "author": "mobius-os",
   "license": "MIT",
@@ -14,8 +14,12 @@
     "THIRD_PARTY_NOTICES.md",
     "clones.js",
     "icon-data.js",
+    "listen-player.js",
+    "listen.jsx",
     "local-speech.js",
     "licenses/XN-RUNTIME-LICENSES.md",
+    "spoken-text.js",
+    "voice-choice.js",
     "voice.md"
   ],
   "static_assets": {
@@ -33,6 +37,27 @@
     "voice-samples/pocket-tts-rafael.wav": "static/voice-samples/pocket-tts-rafael.wav"
   },
   "offline_capable": false,
+  "contributes": {
+    "actions": [
+      {
+        "id": "listen",
+        "title": "Listen",
+        "in": [
+          "message"
+        ],
+        "opens": "listen"
+      }
+    ],
+    "components": [
+      {
+        "id": "listen",
+        "title": "Listen",
+        "in": [
+          "reply"
+        ]
+      }
+    ]
+  },
   "capabilities": {
     "device.speech-models": {
       "version": 1,
@@ -45,9 +70,9 @@
     },
     "media.speech": {
       "version": 1,
-      "reason": "Preview the selected voice without sending text or audio off this device.",
+      "reason": "Read chat replies aloud and preview voices without sending text or audio off this device.",
       "limits": {
-        "max_text_chars": 5000
+        "max_text_chars": 50000
       }
     },
     "media.microphone.capture": {

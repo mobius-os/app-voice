@@ -4,8 +4,9 @@ import { VOICE_ICON_DATA_URL } from './icon-data.js'
 import { PREVIEW_INTERRUPTED, previewFailureMessage, synthesizeLocally } from './local-speech.js'
 import {
   listClones, withClone, saveClone, loadCloneSamples, removeClone, engineIdForLanguage,
-  activeClonePointer, setActiveClone, clearActiveClone,
+  activeClonePointer, setActiveClone, clearActiveClone, mirrorClone,
 } from './clones.js'
+import ListenView from './listen.jsx'
 
 const SPEECH = 'media.speech'
 const SPEECH_MODELS = 'device.speech-models'
@@ -249,7 +250,22 @@ function PreviewStage({ stage, idle }) {
   </>
 }
 
-export default function VoiceApp({ appId }) {
+// Voice draws its own Listen control in a chat reply that has one (voice.md,
+// "Spoken chat replies") or that the owner pressed Listen on; everywhere else
+// it is the app below.
+export const appBlockSessions = true
+
+export default function Voice({ appId, blockSession }) {
+  if (!blockSession?.features.includes('component-v1')) return <VoiceApp appId={appId} />
+  return <ListenView
+    session={blockSession}
+    capabilities={capabilities}
+    sampleUrl={(voice) => voiceSampleUrl(appId, voice)}
+    onOpenVoice={() => window.parent.postMessage({ type: 'moebius:open-app', appId: String(appId) }, window.location.origin)}
+  />
+}
+
+function VoiceApp({ appId }) {
   const [catalog, setCatalog] = useState({
     activeModelId: '', engines: [], models: [],
   })
@@ -624,17 +640,7 @@ export default function VoiceApp({ appId }) {
   // same voice is available on any device once Voice has opened there — the
   // durable copy lives on the server; the shell holds a per-device active copy.
   const pushActiveCloneToShell = async (record) => {
-    const samples = await loadCloneSamples(record.id)
-    const saved = await capabilities().invoke(SPEECH_MODELS, {
-      operation: 'save-clone',
-      language: record.language,
-      name: record.name || 'My voice',
-      samples,
-      sampleRate: 24_000,
-    })
-    if (saved?.id) {
-      await capabilities().invoke(SPEECH_MODELS, { operation: 'select', modelId: saved.id })
-    }
+    await mirrorClone(capabilities, record)
     await refresh()
   }
 

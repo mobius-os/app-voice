@@ -211,6 +211,28 @@ export async function activeClonePointer() {
   return record?.id ? { id: record.id } : null
 }
 
+/** The recording chosen as this instance's voice, without its audio, or null. */
+export async function activeClone() {
+  const pointer = await activeClonePointer().catch(() => null)
+  return pointer ? cloneMetadata(clonePath(pointer.id)) : null
+}
+
+/** Hold a recording on this device's shared speech engine and select it, so
+ *  every app reads in it here. Returns the device's voice for it. */
+export async function mirrorClone(capabilities, record) {
+  const samples = await loadCloneSamples(record.id)
+  const saved = await capabilities().invoke('device.speech-models', {
+    operation: 'save-clone',
+    language: record.language,
+    name: record.name || 'My voice',
+    samples,
+    sampleRate: CLONE_SAMPLE_RATE,
+  })
+  if (!saved?.id) throw new Error('That cloned voice could not be used on this device.')
+  await capabilities().invoke('device.speech-models', { operation: 'select', modelId: saved.id })
+  return saved
+}
+
 // A rejected recording must not look saved: its caller retires the
 // previous recording only after this write succeeds.
 async function saveRecord(path, value) {
