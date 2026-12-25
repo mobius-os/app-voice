@@ -50,6 +50,7 @@ const CSS = `
 .vl-root .vl-setup-error { margin-top: 12px; font-size: 13px; line-height: 18px; }
 .vl-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .vl-actions > .vl-note { flex: 1 1 10rem; }
+.vl-nothing { margin: 0 8px; }
 .vl-more { min-height: 44px; margin: -4px auto -4px 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .vl-btn { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--strong-fill, var(--text)); color: var(--strong-fg, var(--bg)); font-weight: 600; cursor: pointer; }
 .vl-btn--quiet { background: transparent; color: var(--text); }
@@ -140,9 +141,9 @@ function VoiceSetup({ speech, player, locale, sampleUrl, onOpenVoice }) {
     {error ? <p className="vl-setup-error" role="alert">{error}</p> : null}
     <div className="vl-actions">
       <button type="button" className="vl-more" onClick={onOpenVoice}>More in Voice</button>
+      <button type="button" className="vl-btn vl-btn--quiet" onClick={player.stop}>Not now</button>
       {fallback
-        ? <button type="button" className="vl-btn vl-btn--quiet" onClick={() => { sample.stop(); player.listen(fallback) }}>Use {fallback.name}</button>
-        : <button type="button" className="vl-btn vl-btn--quiet" onClick={player.stop}>Not now</button>}
+        ? <button type="button" className="vl-btn vl-btn--quiet" onClick={() => { sample.stop(); player.listen(fallback) }}>Use {fallback.name}</button> : null}
       <button type="button" className="vl-btn" disabled={!chosen} onClick={() => { sample.stop(); player.downloadAndListen(chosen) }}>
         {remaining ? `${chosen?.cachedBytes > 0 ? 'Continue' : 'Download'} · ${megabytes(remaining)}` : `Use ${chosen?.name || 'voice'}`}
       </button>
@@ -229,15 +230,23 @@ function reportSize(session, node, state) {
   return () => observer.disconnect()
 }
 
-function NothingToRead({ session }) {
+/** Under a reply it says so until it is closed; in an answer Möbius shows its
+ *  ordinary card instead. */
+function NothingToRead({ session, opened }) {
   const root = useRef(null)
-  useLayoutEffect(() => reportSize(session, root.current, {}), [session])
-  return <p className="vl-root" ref={root}><style>{CSS}</style>There is nothing to read aloud here.</p>
+  useLayoutEffect(() => reportSize(session, root.current, { declined: !opened }), [session, opened])
+  return <div className="vl-root" ref={root}>
+    <style>{CSS}</style>
+    <div className="vl-actions vl-nothing">
+      <p className="vl-note" role="status">There is nothing to read aloud here.</p>
+      <button type="button" className="vl-btn vl-btn--quiet" onClick={() => session.setState({ view: { done: true } })}>Close</button>
+    </div>
+  </div>
 }
 
 export default function ListenView({ session, ...props }) {
   const { place, data } = session.data
   const opened = place !== 'reply'
   const [document] = useState(() => (opened ? documentFromItem(data.item) : spokenDocument(data)))
-  return document ? <Listen document={document} session={session} opened={opened} {...props} /> : <NothingToRead session={session} />
+  return document ? <Listen document={document} session={session} opened={opened} {...props} /> : <NothingToRead session={session} opened={opened} />
 }

@@ -28,6 +28,11 @@ const hidden = 1
   ])
 })
 
+test('addresses in brackets, reference links and footnotes leave only their words', () => {
+  assert.deepEqual(spokenParagraphs('See [the docs][1] (https://example.com) now.[^2] Call f() first.\n\n[1]: https://example.com/docs\n[^2]: https://example.com/note'),
+    ['See the docs now. Call f first.'])
+})
+
 test('a fence only ends at its own mark, and an unfinished one stays unread', () => {
   assert.deepEqual(spokenParagraphs('One.\n\n````text\n```\ninner\n```\n````\nTwo.\n```\nrest'), ['One.', 'Two.'])
 })

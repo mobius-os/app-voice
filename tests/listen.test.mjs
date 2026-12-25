@@ -15,7 +15,7 @@ const DOCUMENT = { version: 1, locale: 'en-GB', segments: [{ text: 'Hello.' }] }
 const CLONE = { id: 'mine', name: 'My voice', language: 'English' }
 
 /** A Voice frame's capabilities: each opened request is settled by the test. */
-function harness({ models, activeModelId, clone = null, document = DOCUMENT }) {
+function harness({ models, activeModelId, clone = null, unusable = '', document = DOCUMENT }) {
   const opened = []
   const contexts = []
   const mirrored = []
@@ -51,7 +51,7 @@ function harness({ models, activeModelId, clone = null, document = DOCUMENT }) {
   }
   const player = createListenPlayer({
     document, capabilities, createContext,
-    clones: { activeClone: async () => clone, mirrorClone: async (_, record) => { mirrored.push(record.id); return voice('mirror', 'English', 'ready') } },
+    clones: { activeClone: async () => clone, mirrorClone: async (_, record) => { if (unusable) throw new Error(unusable); mirrored.push(record.id); return voice('mirror', 'English', 'ready') } },
   })
   const phases = []
   player.subscribe(() => phases.push(player.snapshot().phase))
@@ -172,4 +172,13 @@ test('choosing the cloned voice fetches only its language, then reads in it', as
   await tick()
   assert.deepEqual(mirrored, ['mine'])
   assert.equal(opened[1].input.modelId, 'mirror')
+})
+
+test('a recording that cannot be used says so, not that the download stopped', async () => {
+  const { player, opened } = harness({ models: [voice('alba', 'English')], clone: CLONE, unusable: 'This recording is silent.' })
+  await player.listen()
+  player.downloadAndListen(player.snapshot().offers[0])
+  opened[0].finish()
+  await tick()
+  assert.deepEqual([player.snapshot().phase, player.snapshot().error], ['setup', 'This recording is silent.'])
 })

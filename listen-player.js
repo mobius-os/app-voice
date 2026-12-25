@@ -163,7 +163,6 @@ export function createListenPlayer({
       if (run === current && state.phase === 'downloading' && percent !== state.percent) publish({ ...state, percent })
     })
     await session.result
-    return voice.clone ? clones.mirrorClone(capabilities, voice.clone) : voice
   }
 
   /** Download a voice with its language, then read the reply. */
@@ -172,9 +171,12 @@ export function createListenPlayer({
     if (!current) return
     publish({ phase: 'downloading', voice, percent: 0 })
     let ready = null
+    let downloaded = false
     let failure = null
     try {
-      ready = await install(current, voice)
+      await install(current, voice)
+      downloaded = true
+      ready = voice.clone ? await clones.mirrorClone(capabilities, voice.clone) : voice
     } catch (error) {
       failure = error || new Error('')
     }
@@ -185,7 +187,7 @@ export function createListenPlayer({
     }
     endRun()
     // A recording that cannot be used says why; a download can carry on.
-    const error = failure.code === 'silent_recording' ? failure.message
+    const error = downloaded ? failure.message || 'That cloned voice could not be used on this device.'
       : 'The download stopped. Check your connection, then carry on where it left off.'
     await reopenSetup(voice, error)
   }

@@ -6,8 +6,10 @@ const PAUSE_MS = 250
 
 const inline = (text) => text
   .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  .replace(/\[\^[^\]]+\]/g, '')
+  .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
   .replace(/<?https?:\/\/[^\s>)]+>?/g, '')
+  .replace(/\(\s*\)/g, '')
   .replace(/<\/?[a-z][^>]*>/gi, '')
   .replace(/`+([^`]*)`+/g, '$1')
   .replace(/(\*\*|__|~~)(?=\S)(.+?)\1/g, '$2')
@@ -32,7 +34,7 @@ export function spokenParagraphs(markdown) {
     }
     if (mark) { fence = mark; open = false; continue }
     if (!line.trim() || /^\s*([-*_=]\s*){3,}$/.test(line)) { open = false; continue }
-    if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line)) continue
+    if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line) || /^\s{0,3}\[[^\]]+\]:\s*\S+/.test(line)) continue
     const own = /^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s|\|)/.test(line)
     const text = inline(/^\s*\|/.test(line) ? tableRow(line)
       : line.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?)?/, ''))
