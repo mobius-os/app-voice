@@ -4,10 +4,14 @@
 const MAX_CHARS = 50_000
 const PAUSE_MS = 250
 
+// Where a footnote or a reference link leads: "[^1]: …", "[docs]: https://…".
+const DEFINITION = /^\s{0,3}\[(?:\^[^\]]+\]:|[^\]]+\]:\s*<?(?:[a-z][\w+.-]*:|[/#.])\S*(?:\s+["'(].*)?\s*$)/i
+
 const inline = (text) => text
   .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
   .replace(/\[\^[^\]]+\]/g, '')
-  .replace(/\[([^\]]+)\](?:\([^)]*\)|\[[^\]]*\])/g, '$1')
+  .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+  .replace(/(^|[^\w\]])\[([^\]]+)\]\[[^\]]*\]/g, '$1$2')
   .replace(/<?https?:\/\/[^\s>)]+>?/g, '')
   .replace(/\(\s*\)/g, '')
   .replace(/<\/?[a-z][^>]*>/gi, '')
@@ -34,7 +38,7 @@ export function spokenParagraphs(markdown) {
     }
     if (mark) { fence = mark; open = false; continue }
     if (!line.trim() || /^\s*([-*_=]\s*){3,}$/.test(line)) { open = false; continue }
-    if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line) || /^\s{0,3}\[[^\]]+\]:\s*\S+/.test(line)) continue
+    if (/^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(line) || DEFINITION.test(line)) continue
     const own = /^\s*(#{1,6}\s|>|[-*+]\s|\d+[.)]\s|\|)/.test(line)
     const text = inline(/^\s*\|/.test(line) ? tableRow(line)
       : line.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?)?/, ''))
