@@ -21,6 +21,8 @@ and verified by SHA-256 before caching.
 
 - On-device English, German, Italian, Portuguese, and Spanish voices — nothing
   is sent off your device to synthesize.
+- **Listen** — in the "…" menu under a finished chat reply; it reads the reply
+  aloud and offers a voice to download if the device has none yet.
 - **Voice cloning** — record a short sample; your cloned voice is saved to your
   own Möbius instance, so it follows you across devices, and can be the voice
   News and your agent read in.
