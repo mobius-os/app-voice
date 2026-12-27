@@ -33,7 +33,7 @@ const CSS = `
 /* mobius-ui:Root v1 — keep in sync; library candidate. Diverge below the marker only. */
 .vc-root {
   position: relative; display: flex; flex-direction: column; height: 100%; width: 100%; max-width: 100%;
-  overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Inter Fallback', system-ui, -apple-system, sans-serif;
+  overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font, 'Inter Fallback', system-ui, -apple-system, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 .vc-scroll {
@@ -53,15 +53,11 @@ const CSS = `
 .vc-mark {
   flex: 0 0 auto; width: 34px; height: 34px; border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
-  overflow: hidden; color: var(--accent);
+  overflow: hidden;
 }
 .vc-mark img { width: 100%; height: 100%; object-fit: contain; }
 .vc-brand-text { min-width: 0; line-height: 1.15; }
 .vc-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; }
-.vc-subtitle {
-  display: block; margin-top: 2px; font-size: 12px; font-weight: 500; color: var(--muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
 .vc-header-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 /* /mobius-ui:Header */
 
@@ -69,94 +65,91 @@ const CSS = `
 .vc-library-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding: 2px 2px 4px; }
 .vc-library-head h2 { margin: 2px 0 0; font-size: 24px; line-height: 1.1; letter-spacing: -.025em; }
 .vc-count { flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 600; }
-.vc-languages { display: flex; gap: 7px; overflow-x: auto; padding: 0 1px 2px; scrollbar-width: none; }
+.vc-languages { display: flex; gap: 7px; overflow-x: auto; margin: -5px 0; padding: 5px 4px; margin-inline: -4px; scrollbar-width: none; }
 .vc-languages::-webkit-scrollbar { display: none; }
 .vc-language {
-  flex: 0 0 auto; min-height: 44px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 999px;
-  background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+  position: relative; flex: 0 0 auto; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
+  background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer;
 }
-.vc-language[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+@media (any-pointer: coarse) { .vc-language::after { content: ''; position: absolute; inset: -5px 0; } }
+.vc-language[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); }
 .vc-language:disabled { cursor: default; opacity: .58; }
 .vc-language:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vc-step { display: flex; flex-direction: column; gap: 8px; }
 .vc-step-head { display: flex; align-items: center; gap: 9px; padding: 2px 2px 0; }
 .vc-step-number {
   flex: 0 0 auto; width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 12px; font-weight: 750;
+  background: var(--surface-2, var(--surface)); color: var(--text); font-size: 12px; font-weight: 750;
 }
 .vc-step-copy { min-width: 0; }
-.vc-step-title { margin: 0; font-size: 14px; font-weight: 720; line-height: 1.25; }
-.vc-step-sub { margin: 1px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.vc-step-title { margin: 0; font-size: 15px; font-weight: 720; line-height: 1.25; }
+.vc-step-sub { margin: 1px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
 .vc-voice-picker { display: flex; flex-direction: column; gap: 10px; }
-.vc-voice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.vc-voice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+/* Plain rows split by hairlines; only the voice in use has a fill. */
 .vc-voice-option {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  min-height: 60px; padding: 5px; border: 1px solid var(--border); border-radius: 11px;
-  background: var(--surface); color: var(--text);
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 10px;
+  min-height: 60px; padding: 5px 4px; border-radius: 10px; color: var(--text);
 }
-.vc-voice-option:hover { border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
-.vc-voice-option.is-selected {
-  border-color: color-mix(in srgb, var(--accent) 62%, var(--border));
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-}
+.vc-voice-option::before { content: ''; position: absolute; inset: 0 4px auto; border-top: 1px solid var(--border); }
+.vc-voice-option.is-selected { background: var(--sel-fill, var(--surface-2)); }
 .vc-voice-choice {
   flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 5px 4px 5px 6px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer;
 }
 .vc-voice-choice:focus-visible, .vc-sample-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .vc-voice-choice:disabled, .vc-sample-btn:disabled { cursor: default; opacity: .58; }
+/* The voice in use cannot be chosen again, but it is not unavailable. */
+.vc-voice-option.is-selected .vc-voice-choice:disabled { opacity: 1; }
+/* No hairline touches the filled row: its own, or the one on the row below it. */
+.vc-voice-option.is-selected::before { border-color: transparent; }
+@media (min-width: 521px) { .vc-voice-option.is-selected + * + .vc-voice-option::before { border-color: transparent; } }
 .vc-voice-name { display: block; font-size: 14px; font-weight: 720; }
-.vc-voice-meta { display: block; margin-top: 3px; color: var(--muted); font-size: 10.5px; }
-.vc-voice-action { flex: 0 0 auto; color: var(--accent); font-size: 11px; font-weight: 750; }
-.vc-voice-option.is-selected .vc-voice-action { color: var(--green); }
+.vc-voice-meta { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.vc-voice-warning { flex-basis: 100%; margin: 0; padding: 0 6px 5px; color: var(--danger-text, var(--danger)); }
+.vc-voice-action { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 13px; font-weight: 600; }
+.vc-voice-action svg { width: 15px; height: 15px; }
 .vc-sample-btn {
   flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center;
-  border: 1px solid var(--border); border-radius: 50%; background: var(--bg); color: var(--accent); cursor: pointer;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer;
 }
-.vc-sample-btn svg { width: 15px; height: 15px; }
-.vc-voice-controls { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+.vc-sample-btn svg { width: 20px; height: 20px; }
+@media (hover: hover) { .vc-sample-btn:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); } }
+.vc-voice-controls { flex: 0 0 auto; display: flex; align-items: center; }
 .vc-remove-btn { color: var(--muted); }
-.vc-remove-btn:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+@media (hover: hover) { .vc-remove-btn:hover:not(:disabled) { color: var(--danger-text, var(--danger)); } }
 .vc-clone-setup { margin-top: 2px; }
-.vc-record-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; color: var(--muted); font-size: 11px; }
+.vc-record-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; color: var(--muted); font-size: 12px; }
 .vc-read-prompt {
   margin-top: 11px; padding: 11px 12px; border-radius: 10px;
-  background: var(--bg); border: 1px solid var(--border); color: var(--text);
+  background: var(--bg); color: var(--text);
 }
-.vc-read-prompt strong { display: block; margin-bottom: 5px; color: var(--accent); font-size: 11px; }
-.vc-read-prompt p { margin: 0; font-size: 13px; line-height: 1.5; }
+.vc-read-prompt strong { display: block; margin-bottom: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.vc-read-prompt p { margin: 0; font-size: 15px; line-height: 1.5; }
 
 /* mobius-ui:Card v1 — keep in sync; library candidate. Diverge below the marker only. */
 .vc-card {
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 16px;
-  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); border-radius: 12px;
 }
-.vc-card.is-selected { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); }
 .vc-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .vc-card-title { font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-.vc-card-sub { font-size: 12px; font-weight: 500; line-height: 1.45; color: var(--muted); }
-.vc-card-chevron { flex: 0 0 auto; font-size: 20px; line-height: 1; color: var(--muted); opacity: 0.7; }
+.vc-card-sub { font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--muted); }
 /* /mobius-ui:Card */
 
 .vc-model { align-items: flex-start; }
 .vc-model-icon {
   flex: 0 0 auto; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent);
+  background: var(--surface-2, var(--bg)); color: var(--text);
 }
 .vc-model-icon svg { width: 21px; height: 21px; }
-.vc-badge {
-  display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin-top: 7px; padding: 4px 8px;
-  border-radius: 999px; background: color-mix(in srgb, var(--green) 13%, transparent); color: var(--green);
-  font-size: 11px; font-weight: 700;
-}
-.vc-badge svg { width: 12px; height: 12px; }
 .vc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .vc-progress { height: 5px; margin-top: 12px; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
 .vc-progress span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease; }
-.vc-error { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--border)); border-radius: 10px; color: var(--danger); font-size: 13px; line-height: 1.45; cursor: text; user-select: text; -webkit-user-select: text; }
+.vc-error { padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--danger) 55%, var(--border)); border-radius: 10px; color: var(--danger-text, var(--danger)); font-size: 13px; line-height: 1.45; cursor: text; user-select: text; -webkit-user-select: text; }
 .vc-level { height: 5px; margin-top: 10px; overflow: hidden; border-radius: 99px; background: var(--surface-2); }
 .vc-level span { display: block; height: 100%; border-radius: inherit; background: var(--danger); transition: width .08s linear; }
-.vc-recording { color: var(--danger); }
+.vc-recording { color: var(--danger-text, var(--danger)); }
 
 .vc-preview { align-items: stretch; flex-direction: column; }
 .vc-preview-head { display: flex; align-items: center; gap: 10px; }
@@ -171,31 +164,37 @@ const CSS = `
   font-family: inherit; font-size: 16px; line-height: 1.5; transition: border-color .15s ease, box-shadow .15s ease;
 }
 .vc-input::placeholder, .vc-textarea::placeholder { color: var(--muted); }
-.vc-input:focus, .vc-textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vc-input:focus, .vc-textarea:focus { border-color: var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); box-shadow: 0 0 0 1px var(--focus-edge, color-mix(in srgb, var(--text) 40%, var(--border))); }
 .vc-textarea { min-height: 106px; resize: vertical; }
 /* /mobius-ui:Input */
 
 /* mobius-ui:Button v1 — keep in sync; library candidate. Diverge below the marker only. */
 .vc-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 10px 16px;
-  border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
-  font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
-  transition: background .14s ease, border-color .14s ease, transform .1s ease;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; position: relative;
+  min-height: var(--card-action-height, 36px); padding: 0 var(--card-action-pad, 16px); border-radius: var(--card-action-radius, 9px);
+  border: 1px solid transparent; background: var(--surface-2, var(--surface)); color: var(--text);
+  font-family: inherit; font-size: var(--card-action-font, 14px); font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: background .14s ease, transform .1s ease;
 }
-.vc-btn svg { width: 17px; height: 17px; }
+.vc-btn svg { width: 16px; height: 16px; }
+/* Drawn 36px tall like Möbius's question block, with a 44px touch area. */
+@media (any-pointer: coarse) { .vc-btn::after { content: ''; position: absolute; inset: -5px 0; } }
 .vc-btn:active { transform: scale(.97); }
 .vc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vc-btn:disabled { opacity: .5; cursor: default; transform: none; }
-.vc-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-.vc-btn-primary:hover { filter: brightness(1.06); }
-.vc-btn-danger { background: var(--danger); border-color: var(--danger); color: white; }
-.vc-btn-danger:hover { filter: brightness(1.06); }
-.vc-btn-secondary { background: var(--surface-2, var(--surface)); }
-.vc-btn-secondary:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.vc-btn-primary {
+  background: var(--btn-fill, var(--surface-2));
+  border-color: var(--btn-edge, color-mix(in srgb, var(--text) 12%, transparent));
+}
+.vc-btn-secondary { background: transparent; border-color: var(--border); }
+.vc-btn-danger { background: var(--danger-fill, var(--danger)); color: var(--accent-fg); }
+@media (hover: hover) {
+  .vc-btn-primary:hover:not(:disabled) { background: var(--btn-fill-hover, color-mix(in srgb, var(--surface-2) 88%, var(--text))); }
+  .vc-btn-secondary:hover:not(:disabled) { background: var(--hover-wash, color-mix(in srgb, var(--text) 6%, transparent)); }
+}
 /* /mobius-ui:Button */
 
-.vc-note { display: flex; gap: 10px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12px; line-height: 1.5; }
-.vc-note::before { content: ''; flex: 0 0 auto; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--green); }
+.vc-note { margin: 6px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
 /* mobius-ui:ReducedMotion v1 — keep in sync; library candidate. Diverge below the marker only. */
 @media (prefers-reduced-motion: reduce) {
@@ -205,6 +204,7 @@ const CSS = `
 /* /mobius-ui:ReducedMotion */
 @media (max-width: 520px) {
   .vc-voice-grid { grid-template-columns: 1fr; }
+  .vc-voice-option.is-selected + .vc-voice-option::before { border-color: transparent; }
 }
 
 /* mobius-ui:CenteredRail v1 */
@@ -228,10 +228,11 @@ function bytesLabel(bytes) {
 
 function modelStatus(model, activeModelId, engineReady) {
   if (!engineReady && model.profileState === 'ready') return 'Voice saved · language needed'
-  if (model.profileState === 'ready' && model.id === activeModelId) return 'Selected'
+  // The row's own action already says Selected or Download.
+  if (model.profileState === 'ready' && model.id === activeModelId) return ''
   if (model.profileState === 'ready') return 'Downloaded'
   if (model.profileState === 'partial') return 'Resume'
-  return 'Not downloaded'
+  return ''
 }
 
 function engineStatus(engine) {
@@ -771,7 +772,6 @@ function VoiceApp({ appId }) {
             <span className="vc-mark"><img src={VOICE_ICON_DATA_URL} alt="" width="38" height="38" /></span>
             <div className="vc-brand-text">
               <h1 className="vc-title">Voice</h1>
-              <span className="vc-subtitle">Give your agent a voice</span>
             </div>
           </div>
           <div className="vc-header-right" />
@@ -781,7 +781,7 @@ function VoiceApp({ appId }) {
         <main className="vc-page">
           <section className="vc-library-head">
             <h2>Choose your voice</h2>
-            <span className="vc-count">{downloadedCount} downloaded</span>
+            {downloadedCount > 0 && <span className="vc-count">{downloadedCount} downloaded</span>}
           </section>
 
           <div className="vc-languages" aria-label="Language">
@@ -807,8 +807,7 @@ function VoiceApp({ appId }) {
                   <span className="vc-model-icon" aria-hidden="true"><TextToSpeech /></span>
                   <div className="vc-card-main">
                     <div className="vc-card-title">{engine.name}</div>
-                    <div className="vc-card-sub">Q8 · {bytesLabel(engine.storedBytes)} · {engineStatus(engine)}</div>
-                    {engineReady && <span className="vc-badge"><Check /> Ready</span>}
+                    <div className="vc-card-sub">{bytesLabel(engine.storedBytes)} · {engineStatus(engine)}</div>
                     {engine.state !== 'ready' && (
                       <div className="vc-actions">
                         <button
@@ -839,7 +838,7 @@ function VoiceApp({ appId }) {
             <section className="vc-step" aria-labelledby="vc-step-voice">
                 <div className="vc-step-head">
                   <span className="vc-step-number" aria-hidden="true">2</span>
-                  <div className="vc-step-copy"><h3 className="vc-step-title" id="vc-step-voice">Choose a voice</h3><p className="vc-step-sub">Preview any voice before downloading.</p></div>
+                  <div className="vc-step-copy"><h3 className="vc-step-title" id="vc-step-voice">Choose a voice</h3><p className="vc-step-sub">{engineReady ? 'Preview any voice before downloading.' : `Preview any voice now. Download ${language} to use one.`}</p></div>
                 </div>
                 <div className="vc-voice-picker">
                   <div className="vc-voice-grid" role="list" aria-label={`${language} voices`}>
@@ -867,9 +866,9 @@ function VoiceApp({ appId }) {
                           >
                             <span>
                               <span className="vc-voice-name">{model.voice}</span>
-                              <span className="vc-voice-meta">{bytesLabel(model.profileBytes)} · {modelStatus(model, catalog.activeModelId, engineReady)}</span>
+                              <span className="vc-voice-meta">{[bytesLabel(model.profileBytes), modelStatus(model, catalog.activeModelId, engineReady)].filter(Boolean).join(' · ')}</span>
                             </span>
-                            <span className="vc-voice-action">{action}</span>
+                            {(engineReady || isActive || isBusy) && <span className="vc-voice-action">{isActive && !isBusy && <Check aria-hidden="true" />}{action}</span>}
                           </button>
                           <span className="vc-voice-controls">
                             {model.profileState === 'ready' && <button
@@ -904,12 +903,13 @@ function VoiceApp({ appId }) {
                         onClick={() => clonedRecord ? (cloneIsActive ? undefined : selectClone(clonedRecord)) : setCloneOpen(true)}
                         disabled={recordingInFlight || Boolean(busy) || !engineReady || cloneIsActive || checkingForClone}
                         aria-label={checkingForClone ? `Checking for a saved ${language} voice` : clonedRecord ? `Use ${clonedRecord.name} as your voice` : `Set up a cloned ${language} voice`}
+                        aria-describedby={clonedRecord?.noisy ? 'vc-clone-noise' : undefined}
                       >
                         <span>
                           <span className="vc-voice-name">{clonedRecord ? clonedRecord.name : 'Clone Voice'}</span>
                           <span className="vc-voice-meta"><PreviewStage stage={speaking === clonedRecord?.id && previewStage} idle={!engineReady ? 'Download the language first' : checkingForClone ? 'Checking for a saved voice…' : clonedRecord ? (cloneIsActive ? 'Your voice · read everywhere' : 'Saved on your instance') : 'Record your own voice'} /></span>
                         </span>
-                        <span className="vc-voice-action">{cloneIsActive ? 'Selected' : clonedRecord ? 'Select' : checkingForClone ? 'Checking…' : 'Set up'}</span>
+                        {engineReady && <span className="vc-voice-action">{cloneIsActive && <Check aria-hidden="true" />}{cloneIsActive ? 'Selected' : clonedRecord ? 'Select' : checkingForClone ? 'Checking…' : 'Set up'}</span>}
                       </button>
                       <span className="vc-voice-controls">
                         {clonedRecord && <button
@@ -939,6 +939,8 @@ function VoiceApp({ appId }) {
                           <TextToSpeech />
                         </button>
                       </span>
+                      {/* Outside the button, whose own label would hide it from a screen reader. */}
+                      {clonedRecord?.noisy && <p className="vc-voice-meta vc-voice-warning" id="vc-clone-noise">Background noise is copied into this voice. Re-clone somewhere quiet.</p>}
                     </div>
                   </div>
                   {confirmCloneDelete && clonedRecord && <section className="vc-card vc-model" role="group" aria-labelledby="vc-delete-clone-title">
@@ -1001,7 +1003,7 @@ function VoiceApp({ appId }) {
             </section>
           )}
 
-          <div className="vc-note">Pocket TTS is a compact model that runs entirely on this device. Your text and audio are not transmitted.</div>
+          <p className="vc-note">Speech by Kyutai’s Pocket TTS, a compact model that runs entirely on this device. Your text and audio are not transmitted.</p>
         </main>
       </div>
     </div>

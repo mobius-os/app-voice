@@ -18,6 +18,10 @@ const MIN_SOURCE_SAMPLE_RATE = 8_000
 const MAX_SOURCE_SAMPLE_RATE = 384_000
 const MIN_CLONE_SIGNAL_RMS = 0.001
 const MIN_CLONE_SIGNAL_RANGE = 0.005
+// Speech in a usable sample stands well clear of the room: a quiet room sits
+// 40 dB or more below the voice. Pocket TTS reproduces whatever the sample
+// sounds like, so below this margin the clone audibly carries the background.
+const NOISY_MARGIN_DB = 30
 const LEAD_IN_SECONDS = 0.15
 const LEVEL_FRAME = CLONE_SAMPLE_RATE / 50
 
@@ -139,6 +143,14 @@ function percentile(sorted, fraction) {
   return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * fraction))]
 }
 
+/** Whether the room is loud enough that the clone will reproduce it: the voice's
+ * typical level (90th percentile of 20 ms frames) against the room's (5th, since
+ * steady reading leaves few pauses), ignoring exact digital silence before the mic opens. */
+export function cloneRecordingIsNoisy(samples) {
+  const audible = Array.from(frameLevels(samples)).filter((level) => level > -120).sort((a, b) => a - b)
+  return audible.length > 0 && percentile(audible, 0.9) - percentile(audible, 0.05) < NOISY_MARGIN_DB
+}
+
 // Drop the dead air before the first word. The 8-second take starts when the
 // mic opens, not when you start speaking; that lead-in is only room sound,
 // which the clone would otherwise learn as part of the voice.
@@ -165,11 +177,14 @@ async function cloneMetadata(entry) {
   if (!path || !path.endsWith('.json') || path === ACTIVE_PATH) return null
   const record = await storage().get(path).catch(() => null)
   if (!record?.id || !record.language) return null
+  let noisy = false
+  try { noisy = cloneRecordingIsNoisy(decodePcm16(record.pcm16Base64)) } catch {}
   return {
     id: record.id,
     name: record.name || 'My voice',
     language: record.language,
     createdAt: record.createdAt || 0,
+    noisy,
   }
 }
 
@@ -276,7 +291,13 @@ export async function saveClone({ name, language, samples, sampleRate }) {
     createdAt: Date.now(),
   }
   await saveRecord(clonePath(record.id), record)
-  return { id: record.id, name: record.name, language: record.language, createdAt: record.createdAt }
+  return {
+    id: record.id,
+    name: record.name,
+    language: record.language,
+    createdAt: record.createdAt,
+    noisy: cloneRecordingIsNoisy(resampled),
+  }
 }
 
 /** Load one clone's recording as 24 kHz mono PCM for synthesis. */
