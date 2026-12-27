@@ -1,8 +1,9 @@
 # Voice — on-device text-to-speech for Möbius
 
-Give your agent a voice in chat or any compatible app. Voice runs
-[Kyutai Pocket TTS](https://kyutai.org/) entirely on-device (WebAssembly),
-downloads and manages the voice models, lets you clone your own voice, and
+Give your agent a voice in chat or any compatible app. Voice speaks entirely
+on-device (WebAssembly): English with [Gradium Phonon](https://gradium.ai/phonon),
+other languages and cloned voices with [Kyutai Pocket TTS](https://kyutai.org/).
+It downloads and manages the voice models, lets you clone your own voice, and
 exposes a shared speech engine that other Möbius apps (like News) can read
 through.
 
@@ -13,9 +14,12 @@ App Store, or by pasting this repo's `mobius.json` manifest URL.
 
 Voice depends on the Möbius platform's on-device speech capabilities
 (`device.speech-models`, `media.speech`, `media.microphone.capture`) and the
-WebAssembly Pocket TTS engine. It only runs on a Möbius instance whose platform
-provides those. The ~780 MB voice models are hosted as a Release on this repo
-and verified by SHA-256 before caching.
+WebAssembly speech engines. It only runs on a Möbius instance whose platform
+provides those; on one that does not have Phonon yet, English keeps using
+Pocket TTS. The Phonon model (about 62 MB) comes from Gradium's public Hugging
+Face repository at a fixed commit, and the Pocket TTS models (about 141 MB per
+language) from a Release on this repo. Every download is verified by SHA-256
+before caching.
 
 ## Features
 
@@ -29,6 +33,7 @@ and verified by SHA-256 before caching.
 
 ## License
 
-App source: MIT. The Pocket TTS models are licensed
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) by Kyutai; see
+App source: MIT. The Phonon 31M English model and its voices are licensed
+[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) by Gradium. The Pocket
+TTS models are licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) by Kyutai; see
 `THIRD_PARTY_NOTICES.md` and `licenses/`.
