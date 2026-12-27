@@ -71,7 +71,7 @@
       "version": 1,
       "reason": "Download, verify, select, and remove local voices, including a per-device mirror of a private clone stored on this M\u00f6bius instance.",
       "limits": {
-        "max_bytes": 805306368,
+        "max_bytes": 1073741824,
         "max_asset_bytes": 268435456,
         "max_chunk_bytes": 8388608
       }

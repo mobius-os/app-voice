@@ -253,6 +253,22 @@ function PreviewStage({ stage, idle }) {
   </>
 }
 
+const nameList = (names) => new Intl.ListFormat('en').format(names)
+
+// Asks before something that cannot be brought back is removed.
+function ConfirmCard({ title, detail, action, disabled, onKeep, onConfirm }) {
+  return <section className="vc-card vc-model" role="group" aria-labelledby="vc-confirm-title">
+    <div className="vc-card-main">
+      <div className="vc-card-title" id="vc-confirm-title">{title}</div>
+      <div className="vc-card-sub">{detail}</div>
+      <div className="vc-actions">
+        <button className="vc-btn vc-btn-secondary" type="button" onClick={onKeep}>Keep it</button>
+        <button className="vc-btn vc-btn-danger" type="button" onClick={onConfirm} disabled={disabled}><Trash /> {action}</button>
+      </div>
+    </div>
+  </section>
+}
+
 // Voice draws its own Listen control in a chat reply that has one (voice.md,
 // "Spoken chat replies") or that the owner pressed Listen on; everywhere else
 // it is the app below.
@@ -288,7 +304,9 @@ function VoiceApp({ appId }) {
   const [recordingPending, setRecordingPending] = useState(false)
   const [recordingLevel, setRecordingLevel] = useState(0)
   const [recordingMs, setRecordingMs] = useState(0)
-  const [confirmCloneDelete, setConfirmCloneDelete] = useState(false)
+  // What a confirmation card is asking about: 'recording', or the id of an
+  // earlier voice or of the cloning engine. '' when nothing is being asked.
+  const [confirming, setConfirming] = useState('')
   const [serverClones, setServerClones] = useState([])
   const [clonesLoaded, setClonesLoaded] = useState(false)
   const [activeCloneId, setActiveCloneId] = useState('')
@@ -618,7 +636,7 @@ function VoiceApp({ appId }) {
     try {
       await capabilities().invoke(SPEECH_MODELS, { operation: 'remove', modelId: model.id })
       await refresh()
-      setConfirmCloneDelete(false)
+      setConfirming('')
     } catch (caught) {
       setError(caught?.message || 'The voice download could not be removed.')
     } finally { setBusy('') }
@@ -629,9 +647,13 @@ function VoiceApp({ appId }) {
     setCloneOpen(false)
     setBusy(item.id)
     setError('')
+    // Removing an engine deselects its voices on this device, so a saved clone
+    // has to be selected here again once its engine is back.
+    hydratedRef.current = false
     try {
       await capabilities().invoke(SPEECH_MODELS, { operation: 'remove-engine', engineId: item.id })
       await refresh()
+      setConfirming('')
     } catch (caught) {
       setError(caught?.message || 'The language download could not be removed.')
     } finally { setBusy('') }
@@ -682,7 +704,7 @@ function VoiceApp({ appId }) {
       setServerClones((current) => current.filter((item) => item.id !== record.id))
       reloadClones()
       await refresh()
-      setConfirmCloneDelete(false)
+      setConfirming('')
     } catch (caught) {
       setError(caught?.message || 'The recording could not be removed.')
     } finally { setBusy('') }
@@ -753,9 +775,14 @@ function VoiceApp({ appId }) {
   const cloneNeedsDownload = !cloneEngineReady && !cloneNeedsLanguage
   const languageModels = catalog.models.filter((model) => model.language === language)
   const visibleModels = languageModels.filter((model) => !model.cloned)
+  // Voices nobody can download any more. They run on the cloning engine, so
+  // removing that removes them too, and either way they are gone for good.
+  const earlierVoices = visibleModels.filter((model) => model.retired)
+  const earlierVoiceToDelete = earlierVoices.find((model) => model.id === confirming)
   const clonedRecord = serverClones.find((item) => item.language === language) || null
   const checkingForClone = !clonedRecord && !clonesLoaded
-  const cloneIsActive = Boolean(clonedRecord) && clonedRecord.id === activeCloneId
+  // The chosen clone only reads here once its engine is on this device.
+  const cloneIsSelected = Boolean(clonedRecord) && clonedRecord.id === activeCloneId && cloneEngineReady
   const recordingInFlight = recording || recordingPending
   const downloadedCount = catalog.models.filter((model) => model.profileState === 'ready').length
   const preview = previews[language] || ''
@@ -766,8 +793,17 @@ function VoiceApp({ appId }) {
     recordingSessionRef.current?.cancel()
     stopPreview()
     setCloneOpen(false)
-    setConfirmCloneDelete(false)
+    setConfirming('')
     setLanguage(next)
+  }
+
+  const removeCloning = () => {
+    if (!earlierVoices.length) {
+      removeEngine(cloneEngine)
+      return
+    }
+    setCloneOpen(false)
+    setConfirming(cloneEngine.id)
   }
 
   return (
@@ -886,9 +922,9 @@ function VoiceApp({ appId }) {
                               type="button"
                               className="vc-sample-btn vc-remove-btn"
                               disabled={recordingInFlight || Boolean(busy)}
-                              onClick={() => removeModel(model)}
-                              aria-label={`Remove ${model.voice} download`}
-                              title="Remove download"
+                              onClick={() => (model.retired ? setConfirming(model.id) : removeModel(model))}
+                              aria-label={model.retired ? `Delete ${model.voice}, an earlier voice` : `Remove ${model.voice} download`}
+                              title={model.retired ? 'Delete voice' : 'Remove download'}
                             ><Trash /></button>}
                             <button
                               type="button"
@@ -906,20 +942,20 @@ function VoiceApp({ appId }) {
                     })}
                     <div
                       role="listitem"
-                      className={`vc-voice-option${cloneIsActive ? ' is-selected' : ''}`}
+                      className={`vc-voice-option${cloneIsSelected ? ' is-selected' : ''}`}
                     >
                       <button
                         type="button"
                         className="vc-voice-choice"
                         onClick={() => (clonedRecord && cloneEngineReady ? selectClone(clonedRecord) : setCloneOpen(true))}
-                        disabled={recordingInFlight || Boolean(busy) || cloneNeedsLanguage || (cloneIsActive && cloneEngineReady) || checkingForClone}
-                        aria-label={checkingForClone ? `Checking for a saved ${language} voice` : clonedRecord ? `Use ${clonedRecord.name} as your voice` : `Set up a cloned ${language} voice`}
+                        disabled={recordingInFlight || Boolean(busy) || cloneNeedsLanguage || cloneIsSelected || checkingForClone}
+                        aria-label={checkingForClone ? `Checking for a saved ${language} voice` : !clonedRecord ? `Set up a cloned ${language} voice` : cloneNeedsDownload ? `Set up ${clonedRecord.name}, which needs a download here` : `Use ${clonedRecord.name} as your voice`}
                       >
                         <span>
                           <span className="vc-voice-name">{clonedRecord ? clonedRecord.name : 'Clone Voice'}</span>
-                          <span className="vc-voice-meta"><PreviewStage stage={speaking === clonedRecord?.id && previewStage} idle={cloneNeedsLanguage ? 'Download the language first' : checkingForClone ? 'Checking for a saved voice…' : clonedRecord && cloneNeedsDownload ? 'Saved on your instance · needs a download here' : clonedRecord ? (cloneIsActive ? 'Your voice · read everywhere' : 'Saved on your instance') : 'Record your own voice'} /></span>
+                          <span className="vc-voice-meta"><PreviewStage stage={speaking === clonedRecord?.id && previewStage} idle={cloneNeedsLanguage ? 'Download the language first' : checkingForClone ? 'Checking for a saved voice…' : clonedRecord && cloneNeedsDownload ? 'Saved on your instance · needs a download here' : clonedRecord ? (cloneIsSelected ? 'Your voice · read everywhere' : 'Saved on your instance') : 'Record your own voice'} /></span>
                         </span>
-                        <span className="vc-voice-action">{checkingForClone ? 'Checking…' : !clonedRecord || cloneNeedsDownload ? 'Set up' : cloneIsActive ? 'Selected' : 'Select'}</span>
+                        <span className="vc-voice-action">{checkingForClone ? 'Checking…' : !clonedRecord || cloneNeedsDownload ? 'Set up' : cloneIsSelected ? 'Selected' : 'Select'}</span>
                       </button>
                       <span className="vc-voice-controls">
                         {clonedRecord && <button
@@ -934,7 +970,7 @@ function VoiceApp({ appId }) {
                           type="button"
                           className="vc-sample-btn vc-remove-btn"
                           disabled={recordingInFlight || Boolean(busy)}
-                          onClick={() => setConfirmCloneDelete(true)}
+                          onClick={() => setConfirming('recording')}
                           aria-label={`Delete recorded ${language} voice`}
                           title="Delete recording"
                         ><Trash /></button>}
@@ -951,16 +987,30 @@ function VoiceApp({ appId }) {
                       </span>
                     </div>
                   </div>
-                  {confirmCloneDelete && clonedRecord && <section className="vc-card vc-model" role="group" aria-labelledby="vc-delete-clone-title">
-                    <div className="vc-card-main">
-                      <div className="vc-card-title" id="vc-delete-clone-title">Delete your recorded {language} voice?</div>
-                      <div className="vc-card-sub">This removes the recording from your instance — from every device — and cannot be undone.</div>
-                      <div className="vc-actions">
-                        <button className="vc-btn vc-btn-secondary" type="button" onClick={() => setConfirmCloneDelete(false)}>Keep it</button>
-                        <button className="vc-btn vc-btn-danger" type="button" onClick={() => deleteCloneRecord(clonedRecord)} disabled={Boolean(busy)}><Trash /> Delete recording</button>
-                      </div>
-                    </div>
-                  </section>}
+                  {confirming === 'recording' && clonedRecord && <ConfirmCard
+                    title={`Delete your recorded ${language} voice?`}
+                    detail="This removes the recording from your instance — from every device — and cannot be undone."
+                    action="Delete recording"
+                    disabled={recordingInFlight || Boolean(busy)}
+                    onKeep={() => setConfirming('')}
+                    onConfirm={() => deleteCloneRecord(clonedRecord)}
+                  />}
+                  {earlierVoiceToDelete && <ConfirmCard
+                    title={`Delete ${earlierVoiceToDelete.voice}?`}
+                    detail={`${earlierVoiceToDelete.voice} is an earlier voice, so it can't be downloaded again.`}
+                    action="Delete voice"
+                    disabled={recordingInFlight || Boolean(busy)}
+                    onKeep={() => setConfirming('')}
+                    onConfirm={() => removeModel(earlierVoiceToDelete)}
+                  />}
+                  {earlierVoices.length > 0 && confirming === cloneEngine?.id && <ConfirmCard
+                    title={`Remove the ${language} cloning download?`}
+                    detail={`This also removes ${nameList(earlierVoices.map((model) => model.voice))}, which can't be downloaded again.`}
+                    action="Remove"
+                    disabled={recordingInFlight || Boolean(busy)}
+                    onKeep={() => setConfirming('')}
+                    onConfirm={() => removeEngine(cloneEngine)}
+                  />}
                   {cloneOpen && cloneNeedsDownload && <section className="vc-card vc-model vc-clone-setup">
                     <span className="vc-model-icon" aria-hidden="true"><TextToSpeech /></span>
                     <div className="vc-card-main">
@@ -987,7 +1037,7 @@ function VoiceApp({ appId }) {
                         <button className={`vc-btn ${recording ? 'vc-btn-secondary' : 'vc-btn-primary'}`} type="button" onClick={recording ? finishRecording : startRecording} disabled={recordingPending || (checkingForClone && !recording)}>
                           {recording ? <><Stop /> Finish</> : recordingPending ? <><TextToSpeech /> Waiting for permission…</> : <><TextToSpeech /> {clonedRecord ? 'Re-clone' : 'Record'}</>}
                         </button>
-                        {cloneEngine.id !== engine?.id && <button className="vc-btn vc-btn-secondary" type="button" onClick={() => removeEngine(cloneEngine)} disabled={recordingInFlight || Boolean(busy)}>
+                        {cloneEngine.id !== engine?.id && <button className="vc-btn vc-btn-secondary" type="button" onClick={removeCloning} disabled={recordingInFlight || Boolean(busy)}>
                           <Trash /> Remove cloning download
                         </button>}
                       </div>
