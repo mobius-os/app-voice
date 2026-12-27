@@ -15,6 +15,15 @@ export function unspokenLanguage(locale) {
 }
 
 /**
+ * The engine that turns a recording into a voice for `language`, or null. An
+ * older Möbius clones with the engine that reads the language, and lists no
+ * others.
+ */
+export function cloningEngineFor(catalog, language) {
+  return (catalog.cloningEngines || catalog.engines).find((engine) => engine.languages.includes(language)) || null
+}
+
+/**
  * `voice` reads the reply now. Without one the owner sets one up: `offers` are
  * the voices to choose from, and `fallback` is a ready voice in another
  * language they may use instead. The selected voice always wins when it speaks
@@ -29,7 +38,7 @@ export function chooseVoice(catalog, locale, clone = null) {
     ? selected : ready.find((model) => model.language === language) || null
   if (voice) return { voice, offers: [], fallback: null }
   const wanted = language || 'English'
-  const engine = catalog.engines.find((item) => item.languages.includes(wanted))
+  const engine = cloningEngineFor(catalog, wanted)
   const own = clone?.language === wanted && engine
     ? [{ id: clone.id, name: clone.name, language: wanted, clone, engineId: engine.id,
       totalBytes: engine.storedBytes, cachedBytes: engine.cachedBytes }]

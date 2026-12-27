@@ -79,6 +79,14 @@ test('a cloned voice this device does not hold is offered first, for the size of
     'a recording in another language is not offered')
 })
 
+test('a cloned voice is fetched with the engine that clones, when that is not the one that reads', () => {
+  const split = { ...catalog([voice('harper', 'English')]),
+    cloningEngines: [{ id: 'en-cloning', languages: ['English'], storedBytes: 200, cachedBytes: 0 }] }
+  const [own] = chooseVoice(split, 'en', CLONE).offers
+  assert.equal(own.engineId, 'en-cloning')
+  assert.equal(remainingBytes(own), 200)
+})
+
 test('a ready voice reads the reply, pauses, resumes and ends', async () => {
   const { player, opened, contexts, phases } = harness({ models: [voice('alba', 'English', 'ready')], activeModelId: 'alba' })
   player.listen()

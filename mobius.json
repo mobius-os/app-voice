@@ -1,7 +1,7 @@
 {
   "id": "voice",
   "name": "Voice",
-  "version": "1.14.0",
+  "version": "1.15.0",
   "description": "Give your agent a voice in chat or any compatible app.",
   "author": "mobius-os",
   "license": "MIT",
@@ -23,6 +23,14 @@
     "voice.md"
   ],
   "static_assets": {
+    "voice-samples/phonon-everly.wav": "static/voice-samples/phonon-everly.wav",
+    "voice-samples/phonon-hadley.wav": "static/voice-samples/phonon-hadley.wav",
+    "voice-samples/phonon-harper.wav": "static/voice-samples/phonon-harper.wav",
+    "voice-samples/phonon-hugh.wav": "static/voice-samples/phonon-hugh.wav",
+    "voice-samples/phonon-juniper.wav": "static/voice-samples/phonon-juniper.wav",
+    "voice-samples/phonon-maeve.wav": "static/voice-samples/phonon-maeve.wav",
+    "voice-samples/phonon-miles.wav": "static/voice-samples/phonon-miles.wav",
+    "voice-samples/phonon-trevor.wav": "static/voice-samples/phonon-trevor.wav",
     "voice-samples/pocket-tts-alba.wav": "static/voice-samples/pocket-tts-alba.wav",
     "voice-samples/pocket-tts-azelma.wav": "static/voice-samples/pocket-tts-azelma.wav",
     "voice-samples/pocket-tts-cosette.wav": "static/voice-samples/pocket-tts-cosette.wav",
@@ -63,7 +71,7 @@
       "version": 1,
       "reason": "Download, verify, select, and remove local voices, including a per-device mirror of a private clone stored on this M\u00f6bius instance.",
       "limits": {
-        "max_bytes": 805306368,
+        "max_bytes": 1073741824,
         "max_asset_bytes": 268435456,
         "max_chunk_bytes": 8388608
       }
@@ -106,6 +114,7 @@
       "voice",
       "read aloud",
       "voice cloning",
+      "phonon",
       "pocket tts",
       "on-device speech",
       "accessibility",

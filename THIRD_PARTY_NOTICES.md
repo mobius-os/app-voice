@@ -1,5 +1,24 @@
 # Third-party notices
 
+## Phonon 31M English reader
+
+The English voices use Gradium's Phonon 31M model, 8-bit, from
+[`gradium/phonon-31m-en`](https://huggingface.co/gradium/phonon-31m-en) at commit
+`a924866d9e6e2ad91fc3c797d3ef28587f021026`, and eight voices (Harper, Hadley,
+Juniper, Everly, Miles, Trevor, Maeve, and Hugh) from
+[`gradium/phonon-voices`](https://huggingface.co/gradium/phonon-voices) at commit
+`6eb682034a8b7ddf8b0cc14664975b93f1bcb403`. Both are licensed under
+[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Phonon builds on
+Pocket TTS and the Mimi codec, developed by Kyutai.
+
+Möbius's shared speech runtime ships the baseline-SIMD WebAssembly build from
+Gradium's [`phonon-tts`](https://www.npmjs.com/package/phonon-tts) 0.10.2 package
+unmodified, under MIT or Apache-2.0. The notices for the Rust crates compiled
+into it ship beside it in Möbius, at `/speech/phonon-LICENSES.md`.
+
+The `phonon-*` recordings under `static/voice-samples/` were made with this
+model and these voices, reading the app's English comparison sentence.
+
 ## Pocket TTS XN Q8 browser reader
 
 Möbius Voice uses the XN Pocket TTS implementation from
@@ -31,7 +50,7 @@ Attribution: **Pocket TTS by Kyutai**. The model card also documents its
 intended scope and prohibited uses; read it before deploying the model beyond
 Möbius's private local reader.
 
-The short bundled voice-comparison recordings under `static/voice-samples/`
+The short bundled `pocket-tts-*` recordings under `static/voice-samples/`
 were generated from the named Pocket TTS voices using Kyutai's public demo and
 the app's generic, language-matched comparison sentences. They are included so
 a voice can be heard before its local profile is downloaded. Attribution:

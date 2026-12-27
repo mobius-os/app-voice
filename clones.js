@@ -21,17 +21,8 @@ const MIN_CLONE_SIGNAL_RANGE = 0.005
 const LEAD_IN_SECONDS = 0.15
 const LEVEL_FRAME = CLONE_SAMPLE_RATE / 50
 
-const LANGUAGE_ENGINE = Object.freeze({
-  English: 'pocket-tts-xn-q8-english',
-  German: 'pocket-tts-xn-q8-german',
-  Italian: 'pocket-tts-xn-q8-italian',
-  Portuguese: 'pocket-tts-xn-q8-portuguese',
-  Spanish: 'pocket-tts-xn-q8-spanish',
-})
-
-export function engineIdForLanguage(language) {
-  return LANGUAGE_ENGINE[language] || null
-}
+// The languages a recording can be made in, the same ones Voice speaks.
+const CLONE_LANGUAGES = Object.freeze(['English', 'German', 'Italian', 'Portuguese', 'Spanish'])
 
 function clonePath(id) {
   return `${CLONES_PREFIX}${id}.json`
@@ -255,7 +246,7 @@ export async function saveClone({ name, language, samples, sampleRate }) {
     || !Number.isSafeInteger(sampleRate)
     || sampleRate < MIN_SOURCE_SAMPLE_RATE
     || sampleRate > MAX_SOURCE_SAMPLE_RATE
-    || !engineIdForLanguage(language)) {
+    || !CLONE_LANGUAGES.includes(language)) {
     throw new Error('That recording could not be saved.')
   }
   const bounded = samples.subarray(0, Math.round(sampleRate * MAX_CLONE_SECONDS))
