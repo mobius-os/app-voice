@@ -2,7 +2,6 @@
 // The Listen view in a chat reply (listen.jsx) draws this state.
 
 import { chooseVoice } from './voice-choice.js'
-import { activeClone, mirrorClone } from './clones.js'
 
 const SPEECH = 'media.speech'
 const SPEECH_MODELS = 'device.speech-models'
@@ -21,7 +20,6 @@ function setAudioSession(type) {
 export function createListenPlayer({
   document,
   capabilities,
-  clones = { activeClone, mirrorClone },
   createContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)(),
 }) {
   let state = IDLE
@@ -124,14 +122,12 @@ export function createListenPlayer({
 
   async function choose() {
     const catalog = await capabilities().invoke(SPEECH_MODELS, { operation: 'catalog' })
-    const choice = chooseVoice(catalog, document.locale)
-    // The owner's own recording is read only when it could be offered.
-    return choice.voice ? choice : chooseVoice(catalog, document.locale, await clones.activeClone())
+    return chooseVoice(catalog, document.locale)
   }
 
   // `picked` is the voice whose download just ended early: still their choice.
   const offerSetup = (choice, { picked = '', error = '' } = {}) => publish({
-    phase: 'setup', offers: choice.offers, fallback: choice.fallback, picked, error,
+    phase: 'setup', ...choice, picked, error,
   })
 
   /** Read the reply, or open setup when this device has no fitting voice.
@@ -155,9 +151,7 @@ export function createListenPlayer({
   }
 
   async function install(current, voice) {
-    const session = openFor(current, SPEECH_MODELS, voice.clone
-      ? { operation: 'install-engine', engineId: voice.engineId }
-      : { operation: 'install', modelId: voice.id })
+    const session = openFor(current, SPEECH_MODELS, { operation: 'install', modelId: voice.id })
     session.on('progress', ({ downloadedBytes = 0, totalBytes = 0 } = {}) => {
       const percent = totalBytes ? Math.min(100, Math.floor(downloadedBytes / totalBytes * 100)) : 0
       if (run === current && state.phase === 'downloading' && percent !== state.percent) publish({ ...state, percent })
@@ -170,26 +164,19 @@ export function createListenPlayer({
     const current = startRun()
     if (!current) return
     publish({ phase: 'downloading', voice, percent: 0 })
-    let ready = null
-    let downloaded = false
-    let failure = null
+    let failed = false
     try {
       await install(current, voice)
-      downloaded = true
-      ready = voice.clone ? await clones.mirrorClone(capabilities, voice.clone) : voice
-    } catch (error) {
-      failure = error || new Error('')
+    } catch {
+      failed = true
     }
     if (run !== current) return
-    if (!failure) {
-      await speak(current, ready)
+    if (!failed) {
+      await speak(current, voice)
       return
     }
     endRun()
-    // A recording that cannot be used says why; a download can carry on.
-    const error = downloaded ? failure.message || 'That cloned voice could not be used on this device.'
-      : 'The download stopped. Check your connection, then carry on where it left off.'
-    await reopenSetup(voice, error)
+    await reopenSetup(voice, 'The download stopped. Check your connection, then carry on where it left off.')
   }
 
   async function reopenSetup(voice, error) {

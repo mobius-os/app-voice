@@ -46,3 +46,17 @@ test('selected text and a reply become a document; code alone does not', () => {
   const long = documentFromItem({ text: Array(20).fill('a'.repeat(4000)).join('\n\n') })
   assert.equal(long.segments.length, 12)
 })
+
+test('a reply is read by a voice in its own language, when that is clear', () => {
+  const locale = (text) => documentFromItem({ text }).locale
+  assert.equal(locale("I'm still on it, and testing the whole loop now."), 'en')
+  assert.equal(locale('Der Zug kommt heute später, und ich warte noch auf dem Bahnsteig.'), 'de')
+  assert.equal(locale('La riunione è alle dieci, ma non so se il treno arriva in tempo.'), 'it')
+  assert.equal(locale('A reunião é às dez, mas não sei se o trem chega a tempo.'), 'pt')
+  assert.equal(locale('La reunión es a las diez, pero no sé si el tren llega a tiempo.'), 'es')
+  assert.equal(locale('De trein komt vandaag later, en ik wacht nog op het perron.'), 'nl')
+  assert.equal(locale('Wat was er in de bus?'), 'nl')
+  assert.equal(locale('Il est possible que le train soit en retard, mais la gare est ouverte.'), 'fr')
+  assert.equal(locale('Možemo to uraditi sutra, ali prvo da vidimo šta je na stolu.'), '')
+  assert.equal(locale('No.'), '')
+})

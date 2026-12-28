@@ -8,16 +8,32 @@
 // inside an app frame before it was centralised.
 //
 // So Voice runs the engine itself: it streams the model bytes it already owns
-// through `device.speech-models`, drives the same shared worker script, and
-// plays the audio locally. There is still one engine implementation and one
+// through `device.speech-models`, drives the shared worker script the shell
+// names for that model, and plays the audio locally. There is still one
 // downloaded model — only the frame it executes in changes.
 
 const SPEECH_MODELS = 'device.speech-models'
-const WORKER_URL = '/speech/pocket-tts-worker.js'
-const WASM_URL = '/speech/pocket-tts-xn.wasm'
+// What a shell that names no engine streams: the retired Pocket TTS worker.
+const POCKET_RUNTIME = Object.freeze({
+  worker: '/speech/pocket-tts-worker.js', wasm: '/speech/pocket-tts-xn.wasm',
+})
+
+/**
+ * The worker and binary a model's manifest names. Only Möbius's own speech
+ * assets are accepted, so a manifest can never point this frame at other code.
+ */
+export function manifestRuntime(manifest) {
+  const runtime = manifest?.runtime
+  if (runtime == null) return POCKET_RUNTIME
+  const served = (path, extension) => typeof path === 'string'
+    && /^\/speech\/[a-z0-9-]+\.[a-z]+$/.test(path) && path.endsWith(extension)
+  if (!served(runtime.worker, '.js') || !served(runtime.wasm, '.wasm')) {
+    throw speechError('This voice needs a newer version of Voice.')
+  }
+  return { worker: runtime.worker, wasm: runtime.wasm }
+}
 // The engine reports something (a model chunk, a stage, audio) as it works,
-// except while it sets up the downloaded model and encodes a clone, which can
-// take tens of seconds on a phone without a word. Silence longer than that
+// except while it sets up the downloaded model, which can take tens of seconds on a phone without a word. Silence longer than that
 // means the worker died, typically because the device ran out of memory, which
 // browsers do not report.
 const STALL_TIMEOUT_MS = 120_000
@@ -51,21 +67,17 @@ export function previewFailureMessage(error, { current, visible }) {
  * Calls `onAudio(Float32Array)` per chunk. Returns a handle with `cancel()`.
  */
 export function synthesizeLocally({
-  capabilities, modelId, engineId, clonedVoiceSamples, text, onAudio, onProgress,
+  capabilities, modelId, text, onAudio, onProgress,
 }) {
   // This frame is a sandboxed, opaque origin: it cannot construct a Worker from
   // a URL, because that URL is never same-origin with an opaque document. The
   // script is fetched and wrapped in a Blob instead, which the frame's policy
   // permits. The Wasm binary is then passed as an absolute URL, since a blob:
-  // worker has no base to resolve a relative one against.
-  const workerUrl = new URL(WORKER_URL, globalThis.location.href).href
-  const wasmUrl = new URL(WASM_URL, globalThis.location.href).href
+  // worker has no base to resolve a relative one against. Which worker runs is
+  // known only once the model's manifest arrives.
+  const absolute = (path) => new URL(path, globalThis.location.href).href
   // Open before starting the timer or worker: setup can throw synchronously.
-  // A clone streams the bare engine (by engineId) and brings its own recording;
-  // a built-in voice streams its model (by modelId) and uses the manifest's.
-  const session = engineId
-    ? capabilities().open(SPEECH_MODELS, { operation: 'read', engineId })
-    : capabilities().open(SPEECH_MODELS, { operation: 'read', modelId })
+  const session = capabilities().open(SPEECH_MODELS, { operation: 'read', modelId })
   let worker = null
   let settle
   let fail
@@ -98,9 +110,10 @@ export function synthesizeLocally({
   }
   stillWorking()
 
+  let workerPath = ''
   const attach = () => {
     worker.onerror = (event) => rejectWith(speechError(
-      event?.message || `The speech engine could not start: ${WORKER_URL} did not load.`,
+      event?.message || `The speech engine could not start: ${workerPath} did not load.`,
     ))
     worker.onmessage = ({ data }) => handleMessage(data)
   }
@@ -120,8 +133,7 @@ export function synthesizeLocally({
     }
     if (data.type === 'chunk-accepted') {
       // The worker has copied this chunk into its Wasm allocation. Release
-      // exactly one more chunk from the shell, keeping the frame queue bounded
-      // while cloning has both the language model and its encoder in memory.
+      // exactly one more chunk from the shell, keeping the frame queue bounded.
       session?.control?.('chunk-accepted')
       return
     }
@@ -144,8 +156,9 @@ export function synthesizeLocally({
     }
   }
 
-  const started = (async () => {
-    const source = await fetch(workerUrl, { credentials: 'same-origin' })
+  const start = async (runtime) => {
+    workerPath = runtime.worker
+    const source = await fetch(absolute(runtime.worker), { credentials: 'same-origin' })
       .then((response) => {
         if (!response.ok) throw speechError(`The speech engine script returned ${response.status}.`)
         return response.text()
@@ -154,23 +167,33 @@ export function synthesizeLocally({
     blobUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
     worker = new Worker(blobUrl)
     attach()
-  })()
-  started.catch((error) => rejectWith(error instanceof Error ? error : speechError(String(error))))
+  }
 
   // The capability starts streaming as soon as it is opened, so every message
-  // to the worker is sequenced behind the fetch that creates it.
-  let pump = started
+  // to the worker is sequenced behind the manifest and the fetch that creates
+  // the worker it names.
+  let started = null
+  let pump = new Promise(() => {})
   const send = (message, transfer = []) => {
     pump = pump.then(() => { if (!done && worker) worker.postMessage(message, transfer) })
     pump.catch(rejectWith)
   }
   session.on('manifest', (value) => {
+    let runtime
+    try { runtime = manifestRuntime(value) } catch (error) {
+      rejectWith(error)
+      return
+    }
+    if (!started) {
+      started = start(runtime)
+      started.catch((error) => rejectWith(error instanceof Error ? error : speechError(String(error))))
+      pump = started
+    }
     send({
       type: 'load-start',
-      wasmUrl,
+      wasmUrl: absolute(runtime.wasm),
       assetBytes: value.assetBytes,
       temperature: value.temperature,
-      clonedVoiceSamples: clonedVoiceSamples || value.clonedVoiceSamples || undefined,
     })
   })
   // Chunks arrive in order and are transferred, never copied. Forward each one

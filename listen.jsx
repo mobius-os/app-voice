@@ -5,7 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { PauseSm, PlaySm, StopSm, X } from '@openai/apps-sdk-ui/components/Icon'
 import { createListenPlayer } from './listen-player.js'
 import { documentFromItem } from './spoken-text.js'
-import { remainingBytes, unspokenLanguage, voiceLanguage } from './voice-choice.js'
+import { remainingBytes } from './voice-choice.js'
 
 const SPOKEN_CHARS_PER_SECOND = 15
 
@@ -110,14 +110,12 @@ function useVoiceSample(sampleUrl) {
   return { playing, toggle, stop }
 }
 
-function VoiceSetup({ speech, player, locale, sampleUrl, onOpenVoice }) {
+function VoiceSetup({ speech, player, sampleUrl, onOpenVoice }) {
   const titleId = useId()
   const [chosenId, setChosenId] = useState(speech.picked)
   const sample = useVoiceSample(sampleUrl)
-  const { offers, fallback, error } = speech
+  const { offers, fallback, language, missing, error } = speech
   const chosen = offers.find((voice) => voice.id === chosenId) || offers[0]
-  const missing = unspokenLanguage(locale)
-  const language = voiceLanguage(locale)
   const remaining = remainingBytes(chosen)
   return <div className="vl-setup" role="group" aria-labelledby={titleId}>
     <p className="vl-title" id={titleId}>{fallback && language ? `Choose a ${language} voice` : 'Choose a voice'}</p>
@@ -132,7 +130,7 @@ function VoiceSetup({ speech, player, locale, sampleUrl, onOpenVoice }) {
             onChange={() => setChosenId(voice.id)} />
           <span>{voice.name}</span>
         </label>
-        {voice.clone ? null : <button type="button" className="vl-sample" onClick={() => sample.toggle(voice)}
+        {voice.cloned ? null : <button type="button" className="vl-sample" onClick={() => sample.toggle(voice)}
           aria-label={sample.playing === voice.id ? `Stop ${voice.name}` : `Hear ${voice.name}`}>
           {sample.playing === voice.id ? <StopSm width={20} height={20} /> : <PlaySm width={20} height={20} />}
         </button>}
@@ -215,7 +213,7 @@ function Listen({ document, session, capabilities, sampleUrl, onOpenVoice, opene
   return <div className="vl-root" ref={root} tabIndex={-1}>
     <style>{CSS}</style>
     {phase === 'setup'
-      ? <VoiceSetup speech={speech} player={player} locale={document.locale} sampleUrl={sampleUrl} onOpenVoice={onOpenVoice} />
+      ? <VoiceSetup speech={speech} player={player} sampleUrl={sampleUrl} onOpenVoice={onOpenVoice} />
       : phase === 'downloading' ? <VoiceDownload speech={speech} player={player} />
         : <ListenControl speech={speech} player={player} document={document} onDone={opened ? player.stop : null} />}
   </div>

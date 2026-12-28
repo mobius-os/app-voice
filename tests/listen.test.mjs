@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createListenPlayer } from '../listen-player.js'
-import { chooseVoice, remainingBytes, unspokenLanguage } from '../voice-choice.js'
+import { chooseVoice, voiceEngines } from '../voice-choice.js'
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
 const voice = (id, language, state = 'missing', extra = {}) => ({
@@ -12,13 +12,11 @@ const ENGINES = [{ id: 'en', languages: ['English'], storedBytes: 90, cachedByte
   { id: 'de', languages: ['German'], storedBytes: 90, cachedBytes: 90 }]
 const catalog = (models, activeModelId = '') => ({ activeModelId, engines: ENGINES, models })
 const DOCUMENT = { version: 1, locale: 'en-GB', segments: [{ text: 'Hello.' }] }
-const CLONE = { id: 'mine', name: 'My voice', language: 'English' }
 
 /** A Voice frame's capabilities: each opened request is settled by the test. */
-function harness({ models, activeModelId, clone = null, unusable = '', document = DOCUMENT }) {
+function harness({ models, activeModelId, document = DOCUMENT }) {
   const opened = []
   const contexts = []
-  const mirrored = []
   const lists = { models, activeModelId }
   const capabilities = () => ({
     invoke: async () => catalog(lists.models, lists.activeModelId),
@@ -49,42 +47,64 @@ function harness({ models, activeModelId, clone = null, unusable = '', document 
     contexts.push(context)
     return context
   }
-  const player = createListenPlayer({
-    document, capabilities, createContext,
-    clones: { activeClone: async () => clone, mirrorClone: async (_, record) => { if (unusable) throw new Error(unusable); mirrored.push(record.id); return voice('mirror', 'English', 'ready') } },
-  })
+  const player = createListenPlayer({ document, capabilities, createContext })
   const phases = []
   player.subscribe(() => phases.push(player.snapshot().phase))
-  return { player, opened, contexts, phases, mirrored, lists }
+  return { player, opened, contexts, phases, lists }
 }
 
 test('the selected voice reads its own language; otherwise a ready voice in the language does', () => {
   const models = [voice('alba', 'English', 'ready'), voice('lola', 'Spanish', 'ready'), voice('juergen', 'German')]
   assert.equal(chooseVoice(catalog(models, 'lola'), 'es').voice.id, 'lola')
   assert.equal(chooseVoice(catalog(models, 'lola'), 'en-GB').voice.id, 'alba')
-  assert.equal(chooseVoice(catalog(models, 'lola'), 'fr').voice.id, 'lola', 'no voice speaks it: the selected one reads')
+  assert.equal(chooseVoice(catalog(models, 'lola'), 'pl').voice.id, 'lola', 'no voice speaks it: the selected one reads')
   const german = chooseVoice(catalog(models, 'alba'), 'de')
   assert.equal(german.voice, null)
   assert.deepEqual(german.offers.map((item) => item.id), ['juergen'])
   assert.equal(german.fallback.id, 'alba')
-  assert.equal(unspokenLanguage('fr-FR'), 'French')
-  assert.equal(unspokenLanguage('en'), '')
+  assert.deepEqual([german.language, german.missing], ['German', ''])
+  assert.equal(chooseVoice(catalog(models, 'lola'), '').missing, '')
 })
 
-test('a cloned voice this device does not hold is offered first, for the size of its language', () => {
-  const { offers } = chooseVoice(catalog([voice('alba', 'English')]), 'en', CLONE)
-  assert.deepEqual(offers.map((item) => item.id), ['mine', 'alba'])
-  assert.equal(remainingBytes(offers[0]), 90)
-  assert.deepEqual(chooseVoice(catalog([voice('juergen', 'German')]), 'de', CLONE).offers.map((item) => item.id), ['juergen'],
-    'a recording in another language is not offered')
+test('a language this Möbius has no voices for is named, and another voice reads it', () => {
+  for (const [locale, missing] of [['fr-FR', 'French'], ['pl', 'Polish']]) {
+    const models = [voice('george', 'English', 'ready'), voice('juergen', 'German')]
+    const choice = chooseVoice(catalog(models, 'george'), locale)
+    assert.deepEqual([choice.voice.id, choice.language, choice.missing], ['george', '', missing])
+    const setup = chooseVoice(catalog([voice('george', 'English'), voice('juergen', 'German')]), locale)
+    assert.deepEqual([setup.offers.map((item) => item.id), setup.missing], [['george'], missing])
+  }
+  assert.equal(chooseVoice(catalog([]), 'en').missing, '')
 })
 
-test('a cloned voice is fetched with the engine that clones, when that is not the one that reads', () => {
-  const split = { ...catalog([voice('harper', 'English')]),
-    cloningEngines: [{ id: 'en-cloning', languages: ['English'], storedBytes: 200, cachedBytes: 0 }] }
-  const [own] = chooseVoice(split, 'en', CLONE).offers
-  assert.equal(own.engineId, 'en-cloning')
-  assert.equal(remainingBytes(own), 200)
+test('the same person reads another language when their voice for it is there', () => {
+  const people = (language, state) => ['George', 'Anna'].map((name) => voice(`${language}-${name}`, language, state, { name }))
+  const models = [...people('English', 'ready'), ...people('German', 'ready'), ...people('Spanish')]
+  assert.equal(chooseVoice(catalog(models, 'English-Anna'), 'de').voice.id, 'German-Anna')
+  assert.equal(chooseVoice(catalog(models.filter((model) => model.id !== 'German-Anna'), 'English-Anna'), 'de').voice.id, 'German-George')
+  assert.deepEqual(chooseVoice(catalog(models, 'English-Anna'), 'es').offers.map((item) => item.name), ['Anna', 'George'])
+})
+
+test('a voice copied from a recording on an older Möbius is never chosen or offered', () => {
+  const copied = voice('pocket-tts-clone-english', 'English', 'ready', { cloned: true })
+  const choice = chooseVoice(catalog([copied, voice('easton', 'English')], copied.id), 'en')
+  assert.equal(choice.voice, null, 'the copied voice does not read the reply')
+  assert.deepEqual(choice.offers.map((item) => item.id), ['easton'])
+  const withGerman = chooseVoice(catalog([copied, voice('juergen', 'German', 'ready')], copied.id), 'en')
+  assert.equal(withGerman.voice, null)
+  assert.equal(withGerman.fallback.id, 'juergen', 'the ready voice is offered instead, not the copied one')
+})
+
+test('a voice copied from a recording speaks every language as the same person', () => {
+  const copy = (id, language, state) => voice(id, language, state, { cloned: true, copyId: 'one', voice: 'Hana' })
+  const models = [
+    voice('george', 'German', 'ready'), voice('anna', 'French'),
+    copy('en-copy', 'English', 'ready'), copy('de-copy', 'German', 'ready'), copy('fr-copy', 'French', 'partial'),
+  ]
+  const copying = { ...catalog(models, 'en-copy'), copying: { state: 'ready' } }
+  assert.equal(chooseVoice(copying, 'en').voice.id, 'en-copy')
+  assert.equal(chooseVoice(copying, 'de').voice.id, 'de-copy', 'not George, who is ready too')
+  assert.deepEqual(chooseVoice(copying, 'fr').offers.map((item) => item.id), ['fr-copy', 'anna'])
 })
 
 test('a ready voice reads the reply, pauses, resumes and ends', async () => {
@@ -171,22 +191,21 @@ test('a cancelled or broken download returns to setup with the same voice chosen
   assert.ok(contexts.every((context) => context.state === 'closed'))
 })
 
-test('choosing the cloned voice fetches only its language, then reads in it', async () => {
-  const { player, opened, mirrored } = harness({ models: [voice('alba', 'English')], clone: CLONE })
-  await player.listen()
-  player.downloadAndListen(player.snapshot().offers[0])
-  assert.deepEqual(opened[0].input, { operation: 'install-engine', engineId: 'en' })
-  opened[0].finish()
-  await tick()
-  assert.deepEqual(mirrored, ['mine'])
-  assert.equal(opened[1].input.modelId, 'mirror')
-})
+// An older Möbius also lists an English download that only copied recordings.
+const OLDER_ENGINES = [
+  { id: 'pocket-en', languages: ['English'], storedBytes: 148, cachedBytes: 0, cloning: true },
+  { id: 'phonon-en', languages: ['English'], storedBytes: 65, cachedBytes: 0, cloning: false },
+  { id: 'pocket-de', languages: ['German'], storedBytes: 148, cachedBytes: 0, cloning: true },
+]
 
-test('a recording that cannot be used says so, not that the download stopped', async () => {
-  const { player, opened } = harness({ models: [voice('alba', 'English')], clone: CLONE, unusable: 'This recording is silent.' })
-  await player.listen()
-  player.downloadAndListen(player.snapshot().offers[0])
-  opened[0].finish()
-  await tick()
-  assert.deepEqual([player.snapshot().phase, player.snapshot().error], ['setup', 'This recording is silent.'])
+test('Voice shows only the downloads that carry voices, one per language', () => {
+  const models = [
+    voice('easton', 'English', 'missing', { engineId: 'phonon-en' }),
+    voice('harper', 'English', 'missing', { engineId: 'phonon-en' }),
+    voice('juergen', 'German', 'missing', { engineId: 'pocket-de' }),
+  ]
+  const older = { activeModelId: '', engines: OLDER_ENGINES, models }
+  assert.deepEqual(voiceEngines(older).map((engine) => engine.id), ['phonon-en', 'pocket-de'])
+  assert.deepEqual(chooseVoice(older, 'en').offers.map((item) => item.id), ['easton', 'harper'])
+  assert.deepEqual(chooseVoice(older, 'de').offers.map((item) => item.id), ['juergen'])
 })

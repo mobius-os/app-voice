@@ -1,53 +1,61 @@
 // Which voice reads a reply, from this device's voice catalogue.
 
-const LANGUAGES = Object.freeze({ en: 'English', de: 'German', it: 'Italian', pt: 'Portuguese', es: 'Spanish' })
-
-const languageCode = (locale) => (typeof locale === 'string' ? locale : '').trim().toLowerCase().split(/[-_]/)[0]
-
-/** The Voice language for a document's locale; '' when Voice has none. */
-export const voiceLanguage = (locale) => LANGUAGES[languageCode(locale)] || ''
-
-/** A locale Voice cannot speak, named for the owner ("French"), else ''. */
-export function unspokenLanguage(locale) {
-  const code = languageCode(locale)
-  if (!code || LANGUAGES[code]) return ''
+/** The language of a document's locale, as the catalogue names it ("French"), or ''. */
+function languageName(locale) {
+  const code = (typeof locale === 'string' ? locale : '').trim().toLowerCase().split(/[-_]/)[0]
+  if (!code) return ''
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) || code } catch { return code }
 }
 
-/**
- * The engine that turns a recording into a voice for `language`, or null. An
- * older Möbius clones with the engine that reads the language, and lists no
- * others.
- */
-export function cloningEngineFor(catalog, language) {
-  return (catalog.cloningEngines || catalog.engines).find((engine) => engine.languages.includes(language)) || null
-}
+// The same people speak every language, copied ones too.
+const person = (model) => model.copyId || model.voice || model.name
+const samePerson = (a, b) => Boolean(a && b) && person(a) === person(b)
 
 /**
  * `voice` reads the reply now. Without one the owner sets one up: `offers` are
  * the voices to choose from, and `fallback` is a ready voice in another
  * language they may use instead. The selected voice always wins when it speaks
- * the reply's language, or when no voice does. `clone` is the recording chosen
- * as this instance's voice, which this device may not hold yet.
+ * the reply's language, or when no voice does; in another language the same
+ * person comes first. `language` is what the reply is read in, or '' when that is
+ * unknown or this Möbius has no voice for it; `missing` then names it.
  */
-export function chooseVoice(catalog, locale, clone = null) {
-  const ready = catalog.models.filter((model) => model.state === 'ready')
+export function chooseVoice(catalog, locale) {
+  const offered = offeredVoices(catalog)
+  const name = languageName(locale)
+  const spoken = name === 'English' || offered.some((model) => model.language === name)
+  const language = spoken ? name : ''
+  const ready = offered.filter((model) => model.state === 'ready')
   const selected = ready.find((model) => model.id === catalog.activeModelId) || ready[0] || null
-  const language = voiceLanguage(locale)
+  const personFirst = (models) => [...models].sort((a, b) => samePerson(b, selected) - samePerson(a, selected))
   const voice = !language || selected?.language === language
-    ? selected : ready.find((model) => model.language === language) || null
-  if (voice) return { voice, offers: [], fallback: null }
+    ? selected : personFirst(ready.filter((model) => model.language === language))[0] || null
+  const missing = spoken ? '' : name
+  if (voice) return { voice, offers: [], fallback: null, language, missing }
   const wanted = language || 'English'
-  const engine = cloningEngineFor(catalog, wanted)
-  const own = clone?.language === wanted && engine
-    ? [{ id: clone.id, name: clone.name, language: wanted, clone, engineId: engine.id,
-      totalBytes: engine.storedBytes, cachedBytes: engine.cachedBytes }]
-    : []
   return {
     voice: null,
-    offers: [...own, ...catalog.models.filter((model) => !model.cloned && model.language === wanted)],
+    language,
+    missing,
+    offers: personFirst(offered.filter((model) => model.language === wanted)),
     fallback: selected,
   }
+}
+
+/**
+ * The voices Voice offers. A Möbius that copies voices the way Voice does says
+ * so with `copying`; an older one lists copies this Voice cannot speak in.
+ */
+export function offeredVoices(catalog) {
+  return (catalog?.models || []).filter((model) => !model.cloned || catalog.copying)
+}
+
+/**
+ * The downloads that carry those voices. An older Möbius also lists an English
+ * download that only copied recorded voices; it has no voices of its own.
+ */
+export function voiceEngines(catalog) {
+  const voices = offeredVoices(catalog)
+  return (catalog?.engines || []).filter((engine) => voices.some((model) => model.engineId === engine.id))
 }
 
 /** What is still to download for a voice, in bytes. */

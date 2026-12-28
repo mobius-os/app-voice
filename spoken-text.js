@@ -50,6 +50,27 @@ export function spokenParagraphs(markdown) {
   return paragraphs
 }
 
+// Everyday words that tell languages apart.
+const EVERYDAY = Object.entries({
+  en: 'the and is of to that it you for with this are was have not your can now i my in on be but at from what when there we they will',
+  de: 'der die das und ist nicht ich du mit ein eine für auf auch wenn sie es den dem des im in zu von wir uns sich bei nach noch wie am um hat war wird sind einen einem einer',
+  nl: 'de het een en van is dat niet ik je jij u we wij ze zijn was heeft hebben met voor op te aan er maar ook als dan om bij naar uit nog wel kan wat dit die deze hoe zo in al',
+  it: 'il che di è non per una un con della del gli ma anche più questo la le lo i e hai ho si sono nel nella al alla da dal delle dei come ci mi ti se poi',
+  pt: 'o que não uma um com para os as do da dos das em no na nos nas você e é mas isso mais são por foi ao à eu se muito está de a',
+  es: 'el que de los las una un por con para no es pero más está la y en del al lo se su mi tu si ya muy como son fue hay o a',
+  fr: 'le les des est et une un que pas pour dans sur il elle vous nous je ce cette mais du au aux la en avec sont qui se plus de à',
+}).map(([code, words]) => [code, new Set(words.split(' '))])
+
+/** The language a reply is written in, or '' when it is not clear enough to
+ *  pick a voice by. */
+export function guessLanguage(text) {
+  const words = String(text || '').slice(0, 4_000).toLowerCase().match(/\p{L}+/gu) || []
+  const [best, next] = EVERYDAY
+    .map(([code, everyday]) => ({ code, hits: words.filter((word) => everyday.has(word)).length }))
+    .sort((a, b) => b.hits - a.hits)
+  return best.hits >= 2 && best.hits >= words.length * 0.2 && best.hits >= next.hits * 1.3 ? best.code : ''
+}
+
 /** A Speech Document for one reply, or null with nothing to say. */
 export function documentFromItem(item) {
   const segments = []
@@ -59,5 +80,6 @@ export function documentFromItem(item) {
     left -= text.length
     segments.push({ kind: 'paragraph', text, pauseAfterMs: PAUSE_MS })
   }
-  return segments.length ? { version: 1, locale: '', hints: [], segments } : null
+  return segments.length
+    ? { version: 1, locale: guessLanguage(segments.map((segment) => segment.text).join(' ')), hints: [], segments } : null
 }
