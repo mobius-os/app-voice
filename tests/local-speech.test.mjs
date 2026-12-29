@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { PREVIEW_INTERRUPTED, previewFailureMessage, synthesizeLocally } from '../local-speech.js'
+import { manifestRuntime, PREVIEW_INTERRUPTED, previewFailureMessage, synthesizeLocally } from '../local-speech.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 // How the capability runtime rejects a read the shell aborted.
@@ -63,7 +63,8 @@ test('a host-aborted stream rejects promptly with the host reason intact', async
   assert.deepEqual(await Promise.race([outcome, tick()]), {
     name: 'AbortError', code: 'aborted', message: 'The app capability contract changed.',
   })
-  assert.equal(log.terminated, 1)
+  // The worker starts only once the manifest names it; none may outlive the stream.
+  assert.equal(log.terminated, log.workers)
 })
 
 test('explicit cancellation still settles once and stops startup', async t => {
@@ -114,4 +115,39 @@ test('a preview ended by leaving the screen or by being replaced stays quiet', (
 test('other synthesis failures keep their own message', () => {
   assert.equal(previewFailureMessage(new Error('transfer failed'), { current: false, visible: false }), 'transfer failed')
   assert.equal(previewFailureMessage(undefined, { current: true, visible: true }), 'The voice preview stopped.')
+})
+
+test('a preview starts the worker the model manifest names, with its own binary', async t => {
+  const posted = []
+  const fetched = []
+  const { start, events } = fixture(t, (data) => posted.push(data))
+  globalThis.fetch = async (url) => { fetched.push(String(url)); return { ok: true, text: async () => '' } }
+  start()
+  events.manifest({
+    runtime: { id: 'phonon', worker: '/speech/phonon-tts-worker.js', wasm: '/speech/phonon-tts-simd.wasm' },
+    assetBytes: { tokenizer: 1, config: 1, model: 1, voice: 1 },
+    clonedVoiceSamples: new Float32Array(4),
+  })
+  await tick(); await tick()
+  assert.deepEqual(fetched, ['https://example.test/speech/phonon-tts-worker.js'])
+  assert.equal(posted[0].type, 'load-start')
+  assert.equal(posted[0].wasmUrl, 'https://example.test/speech/phonon-tts-simd.wasm')
+  // An older Möbius can still put a recording in the manifest; Voice never
+  // hands one to the engine.
+  assert.equal('clonedVoiceSamples' in posted[0], false)
+})
+
+test('a manifest from an older shell means the Pocket TTS worker', () => {
+  assert.deepEqual(manifestRuntime({ assetBytes: {} }), {
+    worker: '/speech/pocket-tts-worker.js', wasm: '/speech/pocket-tts-xn.wasm',
+  })
+})
+
+test('a manifest cannot point the preview at code outside Möbius speech assets', () => {
+  for (const runtime of [
+    { worker: 'https://evil.example/w.js', wasm: '/speech/a.wasm' },
+    { worker: '/speech/../api/x.js', wasm: '/speech/a.wasm' },
+    { worker: '/speech/w.js', wasm: '/speech/a.js' },
+    { worker: 'blob:x', wasm: '/speech/a.wasm' },
+  ]) assert.throws(() => manifestRuntime({ runtime }), /newer version of Voice/)
 })

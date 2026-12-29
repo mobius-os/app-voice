@@ -1,7 +1,7 @@
 {
   "id": "voice",
   "name": "Voice",
-  "version": "1.15.0",
+  "version": "1.20.1",
   "description": "Give your agent a voice in chat or any compatible app.",
   "author": "mobius-os",
   "license": "MIT",
@@ -12,37 +12,59 @@
   ],
   "source_files": [
     "THIRD_PARTY_NOTICES.md",
-    "clones.js",
+    "copied-voices.js",
+    "copy-voice.jsx",
     "icon-data.js",
     "listen-player.js",
     "listen.jsx",
     "local-speech.js",
-    "licenses/XN-RUNTIME-LICENSES.md",
     "spoken-text.js",
     "voice-choice.js",
     "voice.md"
   ],
   "static_assets": {
-    "voice-samples/phonon-everly.wav": "static/voice-samples/phonon-everly.wav",
-    "voice-samples/phonon-hadley.wav": "static/voice-samples/phonon-hadley.wav",
-    "voice-samples/phonon-harper.wav": "static/voice-samples/phonon-harper.wav",
-    "voice-samples/phonon-hugh.wav": "static/voice-samples/phonon-hugh.wav",
-    "voice-samples/phonon-juniper.wav": "static/voice-samples/phonon-juniper.wav",
-    "voice-samples/phonon-maeve.wav": "static/voice-samples/phonon-maeve.wav",
-    "voice-samples/phonon-miles.wav": "static/voice-samples/phonon-miles.wav",
-    "voice-samples/phonon-trevor.wav": "static/voice-samples/phonon-trevor.wav",
-    "voice-samples/pocket-tts-alba.wav": "static/voice-samples/pocket-tts-alba.wav",
-    "voice-samples/pocket-tts-azelma.wav": "static/voice-samples/pocket-tts-azelma.wav",
-    "voice-samples/pocket-tts-cosette.wav": "static/voice-samples/pocket-tts-cosette.wav",
-    "voice-samples/pocket-tts-eponine.wav": "static/voice-samples/pocket-tts-eponine.wav",
-    "voice-samples/pocket-tts-fantine.wav": "static/voice-samples/pocket-tts-fantine.wav",
-    "voice-samples/pocket-tts-giovanni.wav": "static/voice-samples/pocket-tts-giovanni.wav",
-    "voice-samples/pocket-tts-javert.wav": "static/voice-samples/pocket-tts-javert.wav",
-    "voice-samples/pocket-tts-jean.wav": "static/voice-samples/pocket-tts-jean.wav",
-    "voice-samples/pocket-tts-juergen.wav": "static/voice-samples/pocket-tts-juergen.wav",
-    "voice-samples/pocket-tts-lola.wav": "static/voice-samples/pocket-tts-lola.wav",
-    "voice-samples/pocket-tts-marius.wav": "static/voice-samples/pocket-tts-marius.wav",
-    "voice-samples/pocket-tts-rafael.wav": "static/voice-samples/pocket-tts-rafael.wav"
+    "voice-samples/pocket-tts-dutch-anna.mp3": "static/voice-samples/pocket-tts-dutch-anna.mp3",
+    "voice-samples/pocket-tts-dutch-george.mp3": "static/voice-samples/pocket-tts-dutch-george.mp3",
+    "voice-samples/pocket-tts-dutch-jane.mp3": "static/voice-samples/pocket-tts-dutch-jane.mp3",
+    "voice-samples/pocket-tts-dutch-michael.mp3": "static/voice-samples/pocket-tts-dutch-michael.mp3",
+    "voice-samples/pocket-tts-dutch-paul.mp3": "static/voice-samples/pocket-tts-dutch-paul.mp3",
+    "voice-samples/pocket-tts-dutch-vera.mp3": "static/voice-samples/pocket-tts-dutch-vera.mp3",
+    "voice-samples/pocket-tts-english-anna.mp3": "static/voice-samples/pocket-tts-english-anna.mp3",
+    "voice-samples/pocket-tts-english-george.mp3": "static/voice-samples/pocket-tts-english-george.mp3",
+    "voice-samples/pocket-tts-english-jane.mp3": "static/voice-samples/pocket-tts-english-jane.mp3",
+    "voice-samples/pocket-tts-english-michael.mp3": "static/voice-samples/pocket-tts-english-michael.mp3",
+    "voice-samples/pocket-tts-english-paul.mp3": "static/voice-samples/pocket-tts-english-paul.mp3",
+    "voice-samples/pocket-tts-english-vera.mp3": "static/voice-samples/pocket-tts-english-vera.mp3",
+    "voice-samples/pocket-tts-french-anna.mp3": "static/voice-samples/pocket-tts-french-anna.mp3",
+    "voice-samples/pocket-tts-french-george.mp3": "static/voice-samples/pocket-tts-french-george.mp3",
+    "voice-samples/pocket-tts-french-jane.mp3": "static/voice-samples/pocket-tts-french-jane.mp3",
+    "voice-samples/pocket-tts-french-michael.mp3": "static/voice-samples/pocket-tts-french-michael.mp3",
+    "voice-samples/pocket-tts-french-paul.mp3": "static/voice-samples/pocket-tts-french-paul.mp3",
+    "voice-samples/pocket-tts-french-vera.mp3": "static/voice-samples/pocket-tts-french-vera.mp3",
+    "voice-samples/pocket-tts-german-anna.mp3": "static/voice-samples/pocket-tts-german-anna.mp3",
+    "voice-samples/pocket-tts-german-george.mp3": "static/voice-samples/pocket-tts-german-george.mp3",
+    "voice-samples/pocket-tts-german-jane.mp3": "static/voice-samples/pocket-tts-german-jane.mp3",
+    "voice-samples/pocket-tts-german-michael.mp3": "static/voice-samples/pocket-tts-german-michael.mp3",
+    "voice-samples/pocket-tts-german-paul.mp3": "static/voice-samples/pocket-tts-german-paul.mp3",
+    "voice-samples/pocket-tts-german-vera.mp3": "static/voice-samples/pocket-tts-german-vera.mp3",
+    "voice-samples/pocket-tts-italian-anna.mp3": "static/voice-samples/pocket-tts-italian-anna.mp3",
+    "voice-samples/pocket-tts-italian-george.mp3": "static/voice-samples/pocket-tts-italian-george.mp3",
+    "voice-samples/pocket-tts-italian-jane.mp3": "static/voice-samples/pocket-tts-italian-jane.mp3",
+    "voice-samples/pocket-tts-italian-michael.mp3": "static/voice-samples/pocket-tts-italian-michael.mp3",
+    "voice-samples/pocket-tts-italian-paul.mp3": "static/voice-samples/pocket-tts-italian-paul.mp3",
+    "voice-samples/pocket-tts-italian-vera.mp3": "static/voice-samples/pocket-tts-italian-vera.mp3",
+    "voice-samples/pocket-tts-portuguese-anna.mp3": "static/voice-samples/pocket-tts-portuguese-anna.mp3",
+    "voice-samples/pocket-tts-portuguese-george.mp3": "static/voice-samples/pocket-tts-portuguese-george.mp3",
+    "voice-samples/pocket-tts-portuguese-jane.mp3": "static/voice-samples/pocket-tts-portuguese-jane.mp3",
+    "voice-samples/pocket-tts-portuguese-michael.mp3": "static/voice-samples/pocket-tts-portuguese-michael.mp3",
+    "voice-samples/pocket-tts-portuguese-paul.mp3": "static/voice-samples/pocket-tts-portuguese-paul.mp3",
+    "voice-samples/pocket-tts-portuguese-vera.mp3": "static/voice-samples/pocket-tts-portuguese-vera.mp3",
+    "voice-samples/pocket-tts-spanish-anna.mp3": "static/voice-samples/pocket-tts-spanish-anna.mp3",
+    "voice-samples/pocket-tts-spanish-george.mp3": "static/voice-samples/pocket-tts-spanish-george.mp3",
+    "voice-samples/pocket-tts-spanish-jane.mp3": "static/voice-samples/pocket-tts-spanish-jane.mp3",
+    "voice-samples/pocket-tts-spanish-michael.mp3": "static/voice-samples/pocket-tts-spanish-michael.mp3",
+    "voice-samples/pocket-tts-spanish-paul.mp3": "static/voice-samples/pocket-tts-spanish-paul.mp3",
+    "voice-samples/pocket-tts-spanish-vera.mp3": "static/voice-samples/pocket-tts-spanish-vera.mp3"
   },
   "offline_capable": false,
   "contributes": {
@@ -69,9 +91,9 @@
   "capabilities": {
     "device.speech-models": {
       "version": 1,
-      "reason": "Download, verify, select, and remove local voices, including a per-device mirror of a private clone stored on this M\u00f6bius instance.",
+      "reason": "Download, verify, select, and remove local voices.",
       "limits": {
-        "max_bytes": 1073741824,
+        "max_bytes": 805306368,
         "max_asset_bytes": 268435456,
         "max_chunk_bytes": 8388608
       }
@@ -85,7 +107,7 @@
     },
     "media.microphone.capture": {
       "version": 1,
-      "reason": "Record a short private sample when you choose to clone your voice.",
+      "reason": "Record a short sample when you choose to copy a voice. It stays on your Möbius.",
       "limits": {
         "max_duration_ms": 8000
       }
@@ -107,18 +129,15 @@
   "store": {
     "category": "everyday",
     "tagline": "Give your agent an on-device voice.",
-    "description": "Give your agent a voice — on-device text-to-speech with model management and voice cloning saved to your instance.",
+    "description": "Give your agent a voice — six people who each speak English, Dutch, French, German, Italian, Portuguese and Spanish, right on your device. Or copy your own from an 8-second recording.",
     "keywords": [
       "text to speech",
       "tts",
       "voice",
       "read aloud",
-      "voice cloning",
-      "phonon",
       "pocket tts",
       "on-device speech",
-      "accessibility",
-      "clone"
+      "accessibility"
     ],
     "hero": "static/store/voice-hero.webp",
     "screenshots": [
